@@ -1,0 +1,43 @@
+import numpy as np
+import pandas as pd
+from io import BytesIO
+from urllib.request import urlopen
+from zipfile import ZipFile
+from scipy.stats import norm
+from sklearn.datasets import fetch_california_housing
+
+BIKE_URL = "https://archive.ics.uci.edu/static/public/275/bike+sharing+dataset.zip"
+
+
+def load_california():
+    X, y = fetch_california_housing(return_X_y=True, as_frame=True)
+    return X, y, None
+
+
+def load_bike_sharing(freq="daily"):
+    with urlopen(BIKE_URL) as r:
+        zf = ZipFile(BytesIO(r.read()))
+    df = pd.read_csv(zf.open("day.csv" if freq == "daily" else "hour.csv"))
+    y = df["cnt"]
+    # casual + registered = cnt (leakage); instant is just a row counter
+    X = df.drop(columns=["cnt", "casual", "registered", "instant", "dteday"])
+    return X, y, None
+
+
+def load_synthetic(n=2000, seed=42):
+    rng = np.random.default_rng(seed)
+    x = rng.uniform(0, 10, n)
+    y = 3 + 2 * x + rng.normal(0, 0.5 + 0.4 * x)
+    true_q = lambda x, tau: 3 + 2 * x + (0.5 + 0.4 * x) * norm.ppf(tau)
+    return pd.DataFrame({"x": x}), pd.Series(y, name="y"), true_q
+
+
+LOADERS = {"california": load_california, "bike": load_bike_sharing, "synthetic": load_synthetic}
+
+
+def split(X, y, temporal=False, seed=42):
+    """70/15/15 train/val/test. Temporal keeps row order (bike data is sorted by time)."""
+    n = len(X)
+    idx = np.arange(n) if temporal else np.random.default_rng(seed).permutation(n)
+    parts = np.split(idx, [int(0.7 * n), int(0.85 * n)])
+    return [(X.iloc[p], y.iloc[p]) for p in parts]
