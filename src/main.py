@@ -1,90 +1,116 @@
+"""Command-line entry point: pick a dataset and one or more models, then score
+every model with the shared metrics in metrics.py."""
+
 import numpy as np
 import pandas as pd
-from sklearn.datasets import fetch_california_housing
-from urllib.request import urlopen
-from zipfile import ZipFile
-from io import BytesIO
-from scipy.stats import norm
+
+from data import LOADERS, split
+from metrics import crps_from_quantiles, mean_width, picp, pinball_loss
+from mse import fit_gaussian_global, fit_gaussian_hetero
+from quant_reg import TAUS, fit_linear_qr_all
+
+# Model registry. Each model is a fit function with one of these signatures:
+#   fit(X_train, y_train, X_test, taus)               -> (n_test, n_taus)
+#   fit(X_train, y_train, X_val, y_val, X_test, taus) -> (n_test, n_taus)
+# Add a new model here and it appears in the menu and the scores automatically.
+MODELS = {
+    "1": {
+        "name": "Quantile regression",
+        "fit": fit_linear_qr_all,
+        "needs_val": False,
+    },
+    "2": {
+        "name": "Gaussian (global sigma)",
+        "fit": fit_gaussian_global,
+        "needs_val": True,
+    },
+    "3": {
+        "name": "Gaussian (heteroscedastic)",
+        "fit": fit_gaussian_hetero,
+        "needs_val": True,
+    },
+}
+
+# Bike sharing rows are ordered by time, so it gets a temporal split.
+DATASETS = {
+    "1": {"name": "California Housing", "loader": LOADERS["california"], "temporal": False},
+    "2": {"name": "Bike Sharing", "loader": LOADERS["bike"], "temporal": True},
+    "3": {"name": "Synthetic heteroscedastic", "loader": LOADERS["synthetic"], "temporal": False},
+}
 
 
-def load_california():
-    data = fetch_california_housing(as_frame=True)
-    X = data.data
-    y = data.target
-    return X, y
+def fit_and_predict(model, train, val, test, taus=TAUS):
+    """Run a model on the standard split and return its (n_test, n_taus) predictions."""
+    X_train, y_train = train
+    X_val, y_val = val
+    X_test, _ = test
+
+    if model["needs_val"]:
+        preds = model["fit"](X_train, y_train, X_val, y_val, X_test, taus)
+    else:
+        preds = model["fit"](X_train, y_train, X_test, taus)
+
+    return np.asarray(preds)
 
 
-def load_bike_sharing():
-    url = "https://archive.ics.uci.edu/static/public/275/bike+sharing+dataset.zip"
+def evaluate(y_true, preds, taus=TAUS):
+    """Score a (n_test, n_taus) prediction matrix with every shared metric."""
+    y_true = np.asarray(y_true)
+    preds = np.asarray(preds)
 
-    with urlopen(url) as response:
-        zip_data = ZipFile(BytesIO(response.read()))
+    # Lowest tau is the lower bound of the central interval, highest the upper bound.
+    order = np.argsort(taus)
+    lower, upper = preds[:, order[0]], preds[:, order[-1]]
 
-    print("Bike Sharing data:")
-    print("1. Daily")
-    print("2. Hourly")
-    choice = input("Choose 1 or 2: ").strip()
+    scores = {f"pinball@{tau:.1f}": pinball_loss(y_true, preds[:, i], tau)
+              for i, tau in enumerate(taus)}
+    scores["picp"] = picp(y_true, lower, upper)
+    scores["mean_width"] = mean_width(lower, upper)
+    scores["crps"] = crps_from_quantiles(y_true, preds, taus)
 
-    filename = "day.csv" if choice == "1" else "hour.csv"
-    df = pd.read_csv(zip_data.open(filename))
-
-    # Remove target and date-related columns from the features.
-    y = df["cnt"]
-    X = df.drop(columns=["cnt", "dteday"], errors="ignore")
-
-    return X, y
+    return scores
 
 
-def load_synthetic(n=2000, random_state=42):
-    rng = np.random.default_rng(random_state)
+def main():
+    print("Datasets:")
+    for key, dataset in DATASETS.items():
+        print(f"{key}. {dataset['name']}")
+    print("4. All datasets")
 
-    x = rng.uniform(0, 10, n)
-    sigma = 0.5 + 0.4 * x
-    y = 3 + 2 * x + rng.normal(0, sigma)
+    dataset_choice = input("Choose 1-4: ").strip()
+    if dataset_choice == "4":
+        dataset_keys = list(DATASETS)
+    elif dataset_choice in DATASETS:
+        dataset_keys = [dataset_choice]
+    else:
+        raise ValueError("Please choose 1, 2, 3, or 4.")
 
-    X = pd.DataFrame({"x": x})
-    y = pd.Series(y, name="y")
+    print("\nModels:")
+    for key, model in MODELS.items():
+        print(f"{key}. {model['name']}")
 
-    # True conditional quantile function, useful for evaluation later.
-    true_quantile = lambda x, tau: (
-        3 + 2 * x + (0.5 + 0.4 * x) * norm.ppf(tau)
-    )
+    model_keys = [c.strip() for c in input("Choose one or more (comma separated): ").split(",")]
+    model_keys = [c for c in model_keys if c]
+    unknown = [c for c in model_keys if c not in MODELS]
+    if not model_keys or unknown:
+        raise ValueError(f"Unknown model choice(s): {', '.join(unknown) if unknown else 'none'}")
 
-    return X, y, true_quantile
+    rows = {}
+    for dataset_key in dataset_keys:
+        dataset = DATASETS[dataset_key]
+        X, y, _ = dataset["loader"]()
+        train, val, test = split(X, y, temporal=dataset["temporal"])
+
+        for model_key in model_keys:
+            model = MODELS[model_key]
+            preds = fit_and_predict(model, train, val, test)
+            scores = evaluate(test[1], preds)
+            rows[f"{model['name']} | {dataset['name']}"] = pd.Series(scores)
+
+    table = pd.DataFrame(rows).T
+    print()
+    print(table.to_string(float_format=lambda value: f"{value:.4f}"))
 
 
-# Choose a dataset
-print("1. California Housing")
-print("2. Bike Sharing")
-print("3. Synthetic heteroscedastic data")
-print("4. Load all three")
-
-choice = input("Choose 1–4: ").strip()
-
-if choice == "1":
-    X, y = load_california()
-
-elif choice == "2":
-    X, y = load_bike_sharing()
-
-elif choice == "3":
-    X, y, true_quantile = load_synthetic()
-
-elif choice == "4":
-    california = load_california()
-    bike = load_bike_sharing()
-    synthetic = load_synthetic()
-
-else:
-    raise ValueError("Please choose 1, 2, 3, or 4.")
-
-print("1. Quantile Regression")
-print("2. Linear Regression")
-model_choice = input("Choose 1 or 2: ").strip()
-
-if model_choice == "1":
-    from quant_reg import run_quantile_regression
-
-    tau = float(input("Enter quantile (0 < tau < 1): ").strip())
-    result = run_quantile_regression(X, y, tau=tau)
-
+if __name__ == "__main__":
+    main()
