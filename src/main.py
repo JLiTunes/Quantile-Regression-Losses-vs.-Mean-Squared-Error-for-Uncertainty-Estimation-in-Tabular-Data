@@ -8,6 +8,7 @@ from data import LOADERS, split
 from metrics import crps_from_quantiles, mean_width, picp, pinball_loss
 from mse import fit_gaussian_global, fit_gaussian_hetero
 from quant_reg import TAUS, fit_linear_qr_all
+from dummy import fit_dummy
 
 # Model registry. Each model is a fit function with one of these signatures:
 #   fit(X_train, y_train, X_test, taus)               -> (n_test, n_taus)
@@ -28,6 +29,11 @@ MODELS = {
         "name": "Gaussian (heteroscedastic)",
         "fit": fit_gaussian_hetero,
         "needs_val": True,
+    },
+    "4": {
+        "name": "Dummy (empirical quantiles)",
+        "fit": fit_dummy,
+        "needs_val": False,
     },
 }
 
