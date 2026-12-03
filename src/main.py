@@ -43,7 +43,7 @@ DATASETS = {
     "2": {"name": "Bike Sharing", "loader": LOADERS["bike"], "temporal": True},
     "3": {"name": "Synthetic heteroscedastic", "loader": LOADERS["synthetic"], "temporal": False},
 }
-
+SEED = 0
 
 def fit_and_predict(model, train, val, test, taus=TAUS):
     """Run a model on the standard split and return its (n_test, n_taus) predictions."""
@@ -105,7 +105,7 @@ def main():
     for dataset_key in dataset_keys:
         dataset = DATASETS[dataset_key]
         X, y, _ = dataset["loader"]()
-        train, val, test = split(X, y, temporal=dataset["temporal"])
+        train, val, test = split(X, y, temporal=dataset["temporal"], seed=SEED)
 
         for model_key in model_keys:
             model = MODELS[model_key]
