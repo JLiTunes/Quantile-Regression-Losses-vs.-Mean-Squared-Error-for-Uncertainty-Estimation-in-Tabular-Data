@@ -8,6 +8,7 @@ from data import LOADERS, split
 from metrics import crps_from_quantiles, mean_width, picp, pinball_loss
 from mse import fit_gaussian_global, fit_gaussian_hetero
 from quant_reg import TAUS, fit_linear_qr_all
+from dummy import fit_dummy
 
 # Model registry. Each model is a fit function with one of these signatures:
 #   fit(X_train, y_train, X_test, taus)               -> (n_test, n_taus)
@@ -29,6 +30,11 @@ MODELS = {
         "fit": fit_gaussian_hetero,
         "needs_val": True,
     },
+    "4": {
+        "name": "Dummy (empirical quantiles)",
+        "fit": fit_dummy,
+        "needs_val": False,
+    },
 }
 
 # Bike sharing rows are ordered by time, so it gets a temporal split.
@@ -37,7 +43,7 @@ DATASETS = {
     "2": {"name": "Bike Sharing", "loader": LOADERS["bike"], "temporal": True},
     "3": {"name": "Synthetic heteroscedastic", "loader": LOADERS["synthetic"], "temporal": False},
 }
-
+SEED = 0
 
 def fit_and_predict(model, train, val, test, taus=TAUS):
     """Run a model on the standard split and return its (n_test, n_taus) predictions."""
@@ -99,7 +105,7 @@ def main():
     for dataset_key in dataset_keys:
         dataset = DATASETS[dataset_key]
         X, y, _ = dataset["loader"]()
-        train, val, test = split(X, y, temporal=dataset["temporal"])
+        train, val, test = split(X, y, temporal=dataset["temporal"], seed=SEED)
 
         for model_key in model_keys:
             model = MODELS[model_key]
