@@ -5,8 +5,8 @@ import numpy as np
 import pandas as pd
 
 from data import LOADERS, split
-from metrics import crps_from_quantiles, mean_width, picp, pinball_loss
-from mse import fit_gaussian_global, fit_gaussian_hetero
+from metrics import crps_from_quantiles, mean_width, picp, pinball_loss, calibration, crossing_rate
+from mse import fit_gaussian_global, fit_gaussian_hetero 
 from quant_reg import TAUS, fit_linear_qr_all
 from dummy import fit_dummy
 
@@ -74,6 +74,11 @@ def evaluate(y_true, preds, taus=TAUS):
     scores["mean_width"] = mean_width(lower, upper)
     scores["crps"] = crps_from_quantiles(y_true, preds, taus)
 
+    calib = calibration(y_true, preds)
+    scores.update({f"calib@{tau:.1f}": calib[i]
+                   for i, tau in enumerate(taus)})
+    scores["crossing"] = crossing_rate(preds)
+    
     return scores
 
 

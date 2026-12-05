@@ -15,3 +15,13 @@ def mean_width(lower, upper): #just mean interval width, not a loss function, bu
 
 def crps_from_quantiles(y, preds, taus): #standard metric for evaluating a full predicted probability distribution
     return np.mean([pinball_loss(y, preds[:, i], t) for i, t in enumerate(taus)])
+
+def calibration(y, preds): #fraction of y below each predicted quantile, one value per tau, ideally it is close to tau 
+    y = np.asarray(y)
+    below = y[:, None] <= preds 
+    return np.mean(below, axis=0) 
+
+def crossing_rate(preds): #fraction of rows where the predicted quantiles are out of order (quantile crossing), ideally it is 0
+    diff = np.diff(preds, axis=1) 
+    cross = np.any(diff < 0, axis=1) 
+    return np.mean(cross) 
