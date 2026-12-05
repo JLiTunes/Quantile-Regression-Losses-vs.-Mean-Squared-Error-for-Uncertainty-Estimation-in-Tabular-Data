@@ -9,6 +9,7 @@ from metrics import crps_from_quantiles, mean_width, picp, pinball_loss
 from mse import fit_gaussian_global, fit_gaussian_hetero
 from quant_reg import TAUS, fit_linear_qr_all
 from dummy import fit_dummy
+from gbm import fit_lgbm_gaussian, fit_lgbm_hetero, fit_lgbm_quantile
 
 # Model registry. Each model is a fit function with one of these signatures:
 #   fit(X_train, y_train, X_test, taus)               -> (n_test, n_taus)
@@ -34,6 +35,21 @@ MODELS = {
         "name": "Dummy (empirical quantiles)",
         "fit": fit_dummy,
         "needs_val": False,
+    },
+    "5": {
+        "name": "LightGBM (squared error + Gaussian)",
+        "fit": fit_lgbm_gaussian,
+        "needs_val": True,
+    },
+    "6": {
+        "name": "LightGBM quantile",
+        "fit": fit_lgbm_quantile,
+        "needs_val": False,
+    },
+    "7": {
+        "name": "LightGBM (Gaussian heteroscedastic)",
+        "fit": fit_lgbm_hetero,
+        "needs_val": True,
     },
 }
 
