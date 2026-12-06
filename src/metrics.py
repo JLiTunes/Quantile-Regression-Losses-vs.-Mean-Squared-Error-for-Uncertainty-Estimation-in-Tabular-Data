@@ -21,7 +21,15 @@ def calibration(y, preds): #fraction of y below each predicted quantile, one val
     below = y[:, None] <= preds 
     return np.mean(below, axis=0) 
 
-def crossing_rate(preds): #fraction of rows where the predicted quantiles are out of order (quantile crossing), ideally it is 0
+def crossing_rate(preds): # fraction of rows where the predicted quantiles are out of order (quantile crossing), ideally it is 0
     diff = np.diff(preds, axis=1) 
     cross = np.any(diff < 0, axis=1) 
     return np.mean(cross) 
+
+def rmse(y, y_hat): # root mean squared error - measures the error of a point prediction
+    y = np.asarray(y)
+    return np.sqrt(np.mean((y - y_hat)**2))
+
+def mae(y, y_hat): # mean absolute error - average size of the point prediction error, it's less sensitive to large errors than rmse
+    y = np.asarray(y)
+    return np.mean(np.abs(y - y_hat)) 
