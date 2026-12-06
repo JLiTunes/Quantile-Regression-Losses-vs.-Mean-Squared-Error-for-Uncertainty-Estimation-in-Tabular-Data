@@ -3,6 +3,7 @@ every model with the shared metrics in metrics.py."""
 
 import numpy as np
 import pandas as pd
+import os
 
 from data import LOADERS, split
 from metrics import crps_from_quantiles, mean_width, picp, pinball_loss, calibration, crossing_rate
@@ -101,6 +102,12 @@ def run(dataset_keys, model_keys, seeds):
     table = pd.DataFrame(rows) 
     print()
     print(table.to_string(float_format=lambda value: f"{value:.4f}"))
+
+    out_dir = os.path.join(os.path.dirname(__file__), "..", "results")
+    os.makedirs(out_dir, exist_ok=True)
+    table.to_csv(os.path.join(out_dir, "results.csv"), index=False) 
+    print(f"\nSaved to {out_dir}/results.csv")
+
     return table
 
 
