@@ -4,6 +4,7 @@ every model with the shared metrics in metrics.py."""
 import numpy as np
 import pandas as pd
 import os
+import argparse
 
 from data import LOADERS, split
 from metrics import crps_from_quantiles, mean_width, picp, pinball_loss, calibration, crossing_rate
@@ -112,6 +113,15 @@ def run(dataset_keys, model_keys, seeds):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Score quantile models on the project datasets.")
+    parser.add_argument("--datasets", nargs="+", choices=list(DATASETS))
+    parser.add_argument("--models", nargs="+", default=list(MODELS), choices=list(MODELS))
+    parser.add_argument("--seeds", nargs="+", type=int, default=[SEED])
+    args = parser.parse_args()
+    if args.datasets is not None: # if datasets are given on the command line, run them directly, otherwise shows to the interactive menu 
+        run(args.datasets, args.models, args.seeds) 
+        return 
+
     print("Datasets:")
     for key, dataset in DATASETS.items():
         print(f"{key}. {dataset['name']}")
