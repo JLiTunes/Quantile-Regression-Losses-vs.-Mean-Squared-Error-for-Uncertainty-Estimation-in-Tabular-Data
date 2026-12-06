@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import os 
 from io import BytesIO
 from urllib.request import urlopen
 from zipfile import ZipFile
@@ -7,7 +8,7 @@ from scipy.stats import norm
 from sklearn.datasets import fetch_california_housing
 
 BIKE_URL = "https://archive.ics.uci.edu/static/public/275/bike+sharing+dataset.zip"
-
+DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "raw")
 
 def load_california():
     X, y = fetch_california_housing(return_X_y=True, as_frame=True)
@@ -15,9 +16,17 @@ def load_california():
 
 
 def load_bike_sharing(freq="daily"):
-    with urlopen(BIKE_URL) as r:
-        zf = ZipFile(BytesIO(r.read()))
-    df = pd.read_csv(zf.open("day.csv" if freq == "daily" else "hour.csv"))
+    path = os.path.join(DATA_DIR, ("day.csv" if freq == "daily" else "hour.csv"))
+
+    # download once and keep a local copy, so later runs work offline
+    if not os.path.exists(path): 
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with urlopen(BIKE_URL) as r:
+            zf = ZipFile(BytesIO(r.read()))
+        zf.extract("day.csv", DATA_DIR)
+        zf.extract("hour.csv", DATA_DIR)
+
+    df = pd.read_csv(path) 
     y = df["cnt"]
     # casual + registered = cnt (leakage); instant is just a row counter
     X = df.drop(columns=["cnt", "casual", "registered", "instant", "dteday"])
