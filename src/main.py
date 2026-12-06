@@ -82,6 +82,26 @@ def evaluate(y_true, preds, taus=TAUS):
     return scores
 
 
+def run(dataset_keys, model_keys, seeds):
+    """Run every model on every dataset and seed, print and return the scores."""
+    rows = {}
+    for dataset_key in dataset_keys:
+        dataset = DATASETS[dataset_key]
+        X, y, _ = dataset["loader"]()
+        train, val, test = split(X, y, temporal=dataset["temporal"], seed=seeds[0])
+
+        for model_key in model_keys:
+            model = MODELS[model_key]
+            preds = fit_and_predict(model, train, val, test)
+            scores = evaluate(test[1], preds)
+            rows[f"{model['name']} | {dataset['name']}"] = pd.Series(scores)
+
+    table = pd.DataFrame(rows).T
+    print()
+    print(table.to_string(float_format=lambda value: f"{value:.4f}"))
+    return table
+
+
 def main():
     print("Datasets:")
     for key, dataset in DATASETS.items():
@@ -105,22 +125,8 @@ def main():
     unknown = [c for c in model_keys if c not in MODELS]
     if not model_keys or unknown:
         raise ValueError(f"Unknown model choice(s): {', '.join(unknown) if unknown else 'none'}")
-
-    rows = {}
-    for dataset_key in dataset_keys:
-        dataset = DATASETS[dataset_key]
-        X, y, _ = dataset["loader"]()
-        train, val, test = split(X, y, temporal=dataset["temporal"], seed=SEED)
-
-        for model_key in model_keys:
-            model = MODELS[model_key]
-            preds = fit_and_predict(model, train, val, test)
-            scores = evaluate(test[1], preds)
-            rows[f"{model['name']} | {dataset['name']}"] = pd.Series(scores)
-
-    table = pd.DataFrame(rows).T
-    print()
-    print(table.to_string(float_format=lambda value: f"{value:.4f}"))
+    
+    run(dataset_keys, model_keys, [SEED])
 
 
 if __name__ == "__main__":
