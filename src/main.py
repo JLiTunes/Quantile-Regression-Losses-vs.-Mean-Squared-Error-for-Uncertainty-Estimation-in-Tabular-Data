@@ -11,6 +11,7 @@ from metrics import crps_from_quantiles, mean_width, picp, pinball_loss, calibra
 from mse import fit_gaussian_global, fit_gaussian_hetero 
 from quant_reg import TAUS, fit_linear_qr_all
 from dummy import fit_dummy
+from utils import set_seed 
 
 # Model registry. Each model is a fit function with one of these signatures:
 #   fit(X_train, y_train, X_test, taus)               -> (n_test, n_taus)
@@ -94,7 +95,7 @@ def run(dataset_keys, model_keys, seeds):
     """Run every model on every dataset and seed, print and return the scores."""
     rows = []
     for seed in seeds:
-
+        set_seed(seed) 
         for dataset_key in dataset_keys:
             dataset = DATASETS[dataset_key]
             X, y, _ = dataset["loader"]()
