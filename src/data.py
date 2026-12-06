@@ -12,7 +12,7 @@ DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "raw")
 
 def load_california():
     X, y = fetch_california_housing(return_X_y=True, as_frame=True)
-    return X, y, None
+    return X, y, {"target_cap": 5.0, "n_capped": int((y >= 5.0).sum())}
 
 
 def load_bike_sharing(freq="daily"):
