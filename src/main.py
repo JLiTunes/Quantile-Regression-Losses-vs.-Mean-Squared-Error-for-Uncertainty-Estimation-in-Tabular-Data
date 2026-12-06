@@ -84,19 +84,21 @@ def evaluate(y_true, preds, taus=TAUS):
 
 def run(dataset_keys, model_keys, seeds):
     """Run every model on every dataset and seed, print and return the scores."""
-    rows = {}
-    for dataset_key in dataset_keys:
-        dataset = DATASETS[dataset_key]
-        X, y, _ = dataset["loader"]()
-        train, val, test = split(X, y, temporal=dataset["temporal"], seed=seeds[0])
+    rows = []
+    for seed in seeds:
 
-        for model_key in model_keys:
-            model = MODELS[model_key]
-            preds = fit_and_predict(model, train, val, test)
-            scores = evaluate(test[1], preds)
-            rows[f"{model['name']} | {dataset['name']}"] = pd.Series(scores)
+        for dataset_key in dataset_keys:
+            dataset = DATASETS[dataset_key]
+            X, y, _ = dataset["loader"]()
+            train, val, test = split(X, y, temporal=dataset["temporal"], seed=seed)
 
-    table = pd.DataFrame(rows).T
+            for model_key in model_keys:
+                model = MODELS[model_key]
+                preds = fit_and_predict(model, train, val, test)
+                scores = evaluate(test[1], preds)
+                rows.append({"dataset": dataset["name"], "model": model["name"], "seed": seed, **scores})
+
+    table = pd.DataFrame(rows) 
     print()
     print(table.to_string(float_format=lambda value: f"{value:.4f}"))
     return table
