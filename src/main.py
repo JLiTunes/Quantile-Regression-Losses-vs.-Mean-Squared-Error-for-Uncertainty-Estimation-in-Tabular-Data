@@ -7,7 +7,7 @@ import os
 import argparse
 
 from data import LOADERS, split
-from metrics import crps_from_quantiles, mean_width, picp, pinball_loss, calibration, crossing_rate, mae, rmse
+from metrics import crps_from_quantiles, mean_width, picp, pinball_loss, calibration, crossing_rate, mae, rmse, interval_metrics
 from mse import fit_gaussian_global, fit_gaussian_hetero 
 from quant_reg import TAUS, fit_linear_qr_all
 from dummy import fit_dummy
@@ -84,6 +84,8 @@ def evaluate(y_true, preds, taus=TAUS):
     median = preds[:, 4]
     scores["rmse"] = rmse(y_true, median)
     scores["mae"] = mae(y_true, median)
+
+    scores.update(interval_metrics(y_true, preds))
     
     return scores
 

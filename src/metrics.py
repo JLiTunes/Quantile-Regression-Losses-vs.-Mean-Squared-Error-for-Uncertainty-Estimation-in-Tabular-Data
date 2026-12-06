@@ -33,3 +33,16 @@ def rmse(y, y_hat): # root mean squared error - measures the error of a point pr
 def mae(y, y_hat): # mean absolute error - average size of the point prediction error, it's less sensitive to large errors than rmse
     y = np.asarray(y)
     return np.mean(np.abs(y - y_hat)) 
+
+def interval_metrics(y, preds): # PICP and mean width of the four nested central intervals (80%, 60%, 40%, 20%), PICP should match the nominal level 
+    y = np.asarray(y)
+    out = {}
+    for i in range(4): 
+        lower = preds[:, i]
+        upper = preds[:, 8-i]
+        nom = 80 - 20 * i
+
+        out[f"picp_{nom}"] = picp(y, lower, upper)
+        out[f"width_{nom}"] = mean_width(lower, upper)
+
+    return out
