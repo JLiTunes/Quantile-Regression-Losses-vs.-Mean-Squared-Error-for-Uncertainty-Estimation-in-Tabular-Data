@@ -140,15 +140,15 @@ def main():
     print("Datasets:")
     for key, dataset in DATASETS.items():
         print(f"{key}. {dataset['name']}")
-    print("4. All datasets")
+    print("0. All datasets")
 
-    dataset_choice = input("Choose 1-4: ").strip()
-    if dataset_choice == "4":
+    dataset_choice = input("Choose 0-4: ").strip()
+    if dataset_choice == "0":
         dataset_keys = list(DATASETS)
     elif dataset_choice in DATASETS:
         dataset_keys = [dataset_choice]
     else:
-        raise ValueError("Please choose 1, 2, 3, or 4.")
+        raise ValueError("Please choose 0, 1, 2, 3, or 4.")
 
     print("\nModels:")
     for key, model in MODELS.items():
