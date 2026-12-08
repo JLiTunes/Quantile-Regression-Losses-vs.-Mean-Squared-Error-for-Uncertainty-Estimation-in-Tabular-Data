@@ -100,18 +100,23 @@ def evaluate(y_true, preds, taus=TAUS):
 def run(dataset_keys, model_keys, seeds):
     """Run every model on every dataset and seed, print and return the scores."""
     rows = []
+    preds_dir = os.path.join(os.path.dirname(__file__), "..", "results", "preds")
+    os.makedirs(preds_dir, exist_ok=True)
     for seed in seeds:
         set_seed(seed) 
         for dataset_key in dataset_keys:
             dataset = DATASETS[dataset_key]
             X, y, _ = dataset["loader"]()
             train, val, test = split(X, y, temporal=dataset["temporal"], seed=seed)
-
+            if seed == 0:
+                np.save(os.path.join(preds_dir, f"d{dataset_key}_ytest_seed0.npy"), np.asarray(test[1]))
             for model_key in model_keys:
                 model = MODELS[model_key]
                 t0 = time.perf_counter()
                 preds = fit_and_predict(model, train, val, test)
                 timer = time.perf_counter() - t0
+                if seed == 0: 
+                    np.save(os.path.join(preds_dir, f"d{dataset_key}_m{model_key}_seed0.npy"), preds)
                 scores = evaluate(test[1], preds)
                 rows.append({"dataset": dataset["name"], "model": model["name"], "seed": seed, "time": timer, "n_models": model.get("n_models"), **scores})
 
