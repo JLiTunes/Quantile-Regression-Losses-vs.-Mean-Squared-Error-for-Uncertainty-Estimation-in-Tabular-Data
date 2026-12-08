@@ -16,17 +16,7 @@ def load_california():
 
 
 def load_bike_sharing(freq="daily"):
-    path = os.path.join(DATA_DIR, ("day.csv" if freq == "daily" else "hour.csv"))
-
-    # download once and keep a local copy, so later runs work offline
-    if not os.path.exists(path): 
-        os.makedirs(DATA_DIR, exist_ok=True)
-        with urlopen(BIKE_URL) as r:
-            zf = ZipFile(BytesIO(r.read()))
-        zf.extract("day.csv", DATA_DIR)
-        zf.extract("hour.csv", DATA_DIR)
-
-    df = pd.read_csv(path) 
+    df = read_bike("day.csv" if freq == "daily" else "hour.csv")
     y = df["cnt"]
     # casual + registered = cnt (leakage); instant is just a row counter
     X = df.drop(columns=["cnt", "casual", "registered", "instant", "dteday"])
@@ -41,12 +31,49 @@ def load_synthetic(n=2000, seed=42):
     return pd.DataFrame({"x": x}), pd.Series(y, name="y"), true_q
 
 
-LOADERS = {"california": load_california, "bike": load_bike_sharing, "synthetic": load_synthetic}
-
-
 def split(X, y, temporal=False, seed=42):
     """70/15/15 train/val/test. Temporal keeps row order (bike data is sorted by time)."""
     n = len(X)
     idx = np.arange(n) if temporal else np.random.default_rng(seed).permutation(n)
     parts = np.split(idx, [int(0.7 * n), int(0.85 * n)])
     return [(X.iloc[p], y.iloc[p]) for p in parts]
+
+
+def read_bike(filename):
+    path = os.path.join(DATA_DIR, filename)
+
+    # download once and keep a local copy, so later runs work offline
+    if not os.path.exists(path): 
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with urlopen(BIKE_URL) as r:
+                zf = ZipFile(BytesIO(r.read()))
+            zf.extract("day.csv", DATA_DIR)
+            zf.extract("hour.csv", DATA_DIR)
+    df = pd.read_csv(path) 
+    return df 
+
+
+def load_bike_hourly():
+    df = read_bike("hour.csv")
+    ts = pd.to_datetime(df["dteday"]) + pd.to_timedelta(df["hr"], unit="h")
+    df["ts"] = ts
+    df.sort_values("ts").reset_index(drop=True)
+
+    df["hr_sin"] = np.sin(2 * np.pi * df["hr"] / 24) 
+    df["hr_cos"] = np.cos(2 * np.pi * df["hr"] / 24)
+    df["mnth_sin"] = np.sin(2 * np.pi * df["mnth"] / 12) 
+    df["mnth_cos"] = np.cos(2 * np.pi * df["mnth"] / 12) 
+
+    y = df["cnt"]
+    X = df.drop(columns=["cnt", "casual", "registered", "instant", "dteday"]) 
+    return X, y, {"timestamps" : df["ts"]} 
+
+
+
+def check_temporal_split(train, val, test, timestamps):
+
+    assert (timestamps[train[0].index]).max() < (timestamps[val[0].index]).min(), "Train timestamps overlap with validation"
+    assert timestamps[val[0].index].max() < timestamps[test[0].index].min(), "Validation timestamps overlap with test" 
+
+
+LOADERS = {"california": load_california, "bike": load_bike_sharing, "synthetic": load_synthetic, "bike_hourly": load_bike_hourly}
