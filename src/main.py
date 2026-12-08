@@ -23,21 +23,25 @@ MODELS = {
         "name": "Quantile regression",
         "fit": fit_linear_qr_all,
         "needs_val": False,
+        "n_models": 9,
     },
     "2": {
         "name": "Gaussian (global sigma)",
         "fit": fit_gaussian_global,
         "needs_val": True,
+        "n_models": 1,
     },
     "3": {
         "name": "Gaussian (heteroscedastic)",
         "fit": fit_gaussian_hetero,
         "needs_val": True,
+        "n_models": 2,
     },
     "4": {
         "name": "Dummy (empirical quantiles)",
         "fit": fit_dummy,
         "needs_val": False,
+        "n_models": 0,
     },
 }
 
@@ -109,7 +113,7 @@ def run(dataset_keys, model_keys, seeds):
                 preds = fit_and_predict(model, train, val, test)
                 timer = time.perf_counter() - t0
                 scores = evaluate(test[1], preds)
-                rows.append({"dataset": dataset["name"], "model": model["name"], "seed": seed, "time": timer, **scores})
+                rows.append({"dataset": dataset["name"], "model": model["name"], "seed": seed, "time": timer, "n_models": model.get("n_models"), **scores})
 
     table = pd.DataFrame(rows) 
     print()
