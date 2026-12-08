@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import os
 import argparse
+import time
 
 from data import LOADERS, split
 from metrics import crps_from_quantiles, mean_width, picp, pinball_loss, calibration, crossing_rate, mae, rmse, interval_metrics
@@ -45,6 +46,7 @@ DATASETS = {
     "1": {"name": "California Housing", "loader": LOADERS["california"], "temporal": False},
     "2": {"name": "Bike Sharing", "loader": LOADERS["bike"], "temporal": True},
     "3": {"name": "Synthetic heteroscedastic", "loader": LOADERS["synthetic"], "temporal": False},
+    "4": {"name": "Bike Sharing hourly", "loader": LOADERS["bike_hourly"], "temporal": True},
 }
 SEED = 0
 
@@ -103,9 +105,11 @@ def run(dataset_keys, model_keys, seeds):
 
             for model_key in model_keys:
                 model = MODELS[model_key]
+                t0 = time.perf_counter()
                 preds = fit_and_predict(model, train, val, test)
+                timer = time.perf_counter() - t0
                 scores = evaluate(test[1], preds)
-                rows.append({"dataset": dataset["name"], "model": model["name"], "seed": seed, **scores})
+                rows.append({"dataset": dataset["name"], "model": model["name"], "seed": seed, "time": timer, **scores})
 
     table = pd.DataFrame(rows) 
     print()
