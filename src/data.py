@@ -44,11 +44,11 @@ def read_bike(filename):
 
     # download once and keep a local copy, so later runs work offline
     if not os.path.exists(path): 
-            os.makedirs(DATA_DIR, exist_ok=True)
-            with urlopen(BIKE_URL) as r:
-                zf = ZipFile(BytesIO(r.read()))
-            zf.extract("day.csv", DATA_DIR)
-            zf.extract("hour.csv", DATA_DIR)
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with urlopen(BIKE_URL) as r:
+            zf = ZipFile(BytesIO(r.read()))
+        zf.extract("day.csv", DATA_DIR)
+        zf.extract("hour.csv", DATA_DIR)
     df = pd.read_csv(path) 
     return df 
 
@@ -57,7 +57,7 @@ def load_bike_hourly():
     df = read_bike("hour.csv")
     ts = pd.to_datetime(df["dteday"]) + pd.to_timedelta(df["hr"], unit="h")
     df["ts"] = ts
-    df.sort_values("ts").reset_index(drop=True)
+    df = df.sort_values("ts").reset_index(drop=True)
 
     df["hr_sin"] = np.sin(2 * np.pi * df["hr"] / 24) 
     df["hr_cos"] = np.cos(2 * np.pi * df["hr"] / 24)
@@ -65,9 +65,8 @@ def load_bike_hourly():
     df["mnth_cos"] = np.cos(2 * np.pi * df["mnth"] / 12) 
 
     y = df["cnt"]
-    X = df.drop(columns=["cnt", "casual", "registered", "instant", "dteday"]) 
+    X = df.drop(columns=["cnt", "casual", "registered", "instant", "dteday", "ts"]) 
     return X, y, {"timestamps" : df["ts"]} 
-
 
 
 def check_temporal_split(train, val, test, timestamps):
