@@ -4,7 +4,7 @@ import os
 from io import BytesIO
 from urllib.request import urlopen
 from zipfile import ZipFile
-from scipy.stats import norm
+from scipy.stats import norm, t
 from sklearn.datasets import fetch_california_housing
 
 BIKE_URL = "https://archive.ics.uci.edu/static/public/275/bike+sharing+dataset.zip"
@@ -29,6 +29,42 @@ def load_synthetic(n=2000, seed=42):
     y = 3 + 2 * x + rng.normal(0, 0.5 + 0.4 * x)
     true_q = lambda x, tau: 3 + 2 * x + (0.5 + 0.4 * x) * norm.ppf(tau)
     return pd.DataFrame({"x": x}), pd.Series(y, name="y"), true_q
+
+
+NOISE_QUANTILE = {
+    "gaussian": lambda tau: norm.ppf(tau),
+    "skewed": lambda tau: -np.log(1 - tau) - 1,
+    "heavy": lambda tau: t.ppf(tau, 3),
+}
+
+
+def load_synthetic_noise(n=2000, noise = "gaussian", seed=42):
+    rng = np.random.default_rng(seed)
+    X = rng.uniform(0, 1, size=(n,5))
+
+    def mean_and_scale(X):
+        m = 3 + 2 * X[:, 0] + np.sin(2 * np.pi * X[:, 1]) #media com parte linear e nao linear
+        s = 0.2 + 0.8 * X[:, 0] #escala heteroscedástica, o ruído cresce com x0
+        return m, s
+
+    if noise == "gaussian": 
+        eps = rng.normal(size=n)
+    elif noise == "skewed": 
+        eps = rng.exponential(size=n) -1
+    elif noise == "heavy": 
+        eps = rng.standard_t(3, size=n)
+    else:
+        raise ValueError(f"unknown noise: {noise}")
+    
+    mu, s = mean_and_scale(X)
+    y = mu + s * eps
+
+    def true_q(X, tau):
+        mu, s = mean_and_scale(np.asarray(X))
+        return mu + s * NOISE_QUANTILE[noise](tau) 
+
+    columns = [f"x{i}" for i in range(5)]
+    return pd.DataFrame(X, columns=columns), pd.Series(y, name="y"), true_q
 
 
 def split(X, y, temporal=False, seed=42):
@@ -75,4 +111,4 @@ def check_temporal_split(train, val, test, timestamps):
     assert timestamps[val[0].index].max() < timestamps[test[0].index].min(), "Validation timestamps overlap with test" 
 
 
-LOADERS = {"california": load_california, "bike": load_bike_sharing, "synthetic": load_synthetic, "bike_hourly": load_bike_hourly}
+LOADERS = {"california": load_california, "bike": load_bike_sharing, "synthetic": load_synthetic, "bike_hourly": load_bike_hourly, "synthetic_noise": load_synthetic_noise}
