@@ -3,12 +3,16 @@ every model with the shared metrics in metrics.py."""
 
 import numpy as np
 import pandas as pd
+import os
+import argparse
+import time
 
 from data import LOADERS, split
-from metrics import crps_from_quantiles, mean_width, picp, pinball_loss
-from mse import fit_gaussian_global, fit_gaussian_hetero
+from metrics import crps_from_quantiles, mean_width, picp, pinball_loss, calibration, crossing_rate, mae, rmse, interval_metrics
+from mse import fit_gaussian_global, fit_gaussian_hetero 
 from quant_reg import TAUS, fit_linear_qr_all
 from dummy import fit_dummy
+from utils import set_seed 
 
 # Model registry. Each model is a fit function with one of these signatures:
 #   fit(X_train, y_train, X_test, taus)               -> (n_test, n_taus)
@@ -19,21 +23,25 @@ MODELS = {
         "name": "Quantile regression",
         "fit": fit_linear_qr_all,
         "needs_val": False,
+        "n_models": 9,
     },
     "2": {
         "name": "Gaussian (global sigma)",
         "fit": fit_gaussian_global,
         "needs_val": True,
+        "n_models": 1,
     },
     "3": {
         "name": "Gaussian (heteroscedastic)",
         "fit": fit_gaussian_hetero,
         "needs_val": True,
+        "n_models": 2,
     },
     "4": {
         "name": "Dummy (empirical quantiles)",
         "fit": fit_dummy,
         "needs_val": False,
+        "n_models": 0,
     },
 }
 
@@ -42,6 +50,7 @@ DATASETS = {
     "1": {"name": "California Housing", "loader": LOADERS["california"], "temporal": False},
     "2": {"name": "Bike Sharing", "loader": LOADERS["bike"], "temporal": True},
     "3": {"name": "Synthetic heteroscedastic", "loader": LOADERS["synthetic"], "temporal": False},
+    "4": {"name": "Bike Sharing hourly", "loader": LOADERS["bike_hourly"], "temporal": True},
 }
 SEED = 0
 
@@ -74,22 +83,77 @@ def evaluate(y_true, preds, taus=TAUS):
     scores["mean_width"] = mean_width(lower, upper)
     scores["crps"] = crps_from_quantiles(y_true, preds, taus)
 
+    calib = calibration(y_true, preds)
+    scores.update({f"calib@{tau:.1f}": calib[i]
+                   for i, tau in enumerate(taus)})
+    scores["crossing"] = crossing_rate(preds)
+
+    median = preds[:, 4]
+    scores["rmse"] = rmse(y_true, median)
+    scores["mae"] = mae(y_true, median)
+
+    scores.update(interval_metrics(y_true, preds))
+    
     return scores
 
 
+def run(dataset_keys, model_keys, seeds):
+    """Run every model on every dataset and seed, print and return the scores."""
+    rows = []
+    preds_dir = os.path.join(os.path.dirname(__file__), "..", "results", "preds")
+    os.makedirs(preds_dir, exist_ok=True)
+    for seed in seeds:
+        set_seed(seed) 
+        for dataset_key in dataset_keys:
+            dataset = DATASETS[dataset_key]
+            X, y, _ = dataset["loader"]()
+            train, val, test = split(X, y, temporal=dataset["temporal"], seed=seed)
+            if seed == 0:
+                np.save(os.path.join(preds_dir, f"d{dataset_key}_ytest_seed0.npy"), np.asarray(test[1]))
+            for model_key in model_keys:
+                model = MODELS[model_key]
+                t0 = time.perf_counter()
+                preds = fit_and_predict(model, train, val, test)
+                timer = time.perf_counter() - t0
+                if seed == 0: 
+                    np.save(os.path.join(preds_dir, f"d{dataset_key}_m{model_key}_seed0.npy"), preds)
+                scores = evaluate(test[1], preds)
+                rows.append({"dataset": dataset["name"], "model": model["name"], "seed": seed, "time": timer, "n_models": model.get("n_models"), **scores})
+
+    table = pd.DataFrame(rows) 
+    print()
+    print(table.to_string(float_format=lambda value: f"{value:.4f}"))
+
+    out_dir = os.path.join(os.path.dirname(__file__), "..", "results")
+    os.makedirs(out_dir, exist_ok=True)
+    table.to_csv(os.path.join(out_dir, "results.csv"), index=False) 
+    print(f"\nSaved to {out_dir}/results.csv")
+
+    return table
+
+
 def main():
+    parser = argparse.ArgumentParser(description="Score quantile models on the project datasets.")
+    parser.add_argument("--datasets", nargs="+", choices=list(DATASETS))
+    parser.add_argument("--models", nargs="+", default=list(MODELS), choices=list(MODELS))
+    parser.add_argument("--seeds", nargs="+", type=int, default=[SEED])
+    args = parser.parse_args()
+    if args.datasets is not None: # if datasets are given on the command line, run them directly, otherwise shows to the interactive menu 
+        run(args.datasets, args.models, args.seeds) 
+        return 
+
     print("Datasets:")
     for key, dataset in DATASETS.items():
         print(f"{key}. {dataset['name']}")
-    print("4. All datasets")
+    print("0. All datasets")
 
-    dataset_choice = input("Choose 1-4: ").strip()
-    if dataset_choice == "4":
+    dataset_choice = input("Choose 0-4: ").strip()
+    if dataset_choice == "0":
         dataset_keys = list(DATASETS)
     elif dataset_choice in DATASETS:
         dataset_keys = [dataset_choice]
     else:
-        raise ValueError("Please choose 1, 2, 3, or 4.")
+        raise ValueError("Please choose 0, 1, 2, 3, or 4.")
 
     print("\nModels:")
     for key, model in MODELS.items():
@@ -100,22 +164,8 @@ def main():
     unknown = [c for c in model_keys if c not in MODELS]
     if not model_keys or unknown:
         raise ValueError(f"Unknown model choice(s): {', '.join(unknown) if unknown else 'none'}")
-
-    rows = {}
-    for dataset_key in dataset_keys:
-        dataset = DATASETS[dataset_key]
-        X, y, _ = dataset["loader"]()
-        train, val, test = split(X, y, temporal=dataset["temporal"], seed=SEED)
-
-        for model_key in model_keys:
-            model = MODELS[model_key]
-            preds = fit_and_predict(model, train, val, test)
-            scores = evaluate(test[1], preds)
-            rows[f"{model['name']} | {dataset['name']}"] = pd.Series(scores)
-
-    table = pd.DataFrame(rows).T
-    print()
-    print(table.to_string(float_format=lambda value: f"{value:.4f}"))
+    
+    run(dataset_keys, model_keys, [SEED])
 
 
 if __name__ == "__main__":
