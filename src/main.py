@@ -53,10 +53,9 @@ MODELS = {
     },
 }
 
-# Bike sharing rows are ordered by time, so it gets a temporal split.
 DATASETS = {
-    "1": {"name": "California Housing", "loader": LOADERS["california"], "temporal": False},
-    "2": {"name": "Bike Sharing", "loader": LOADERS["bike"], "temporal": True},
+    "1": {"name": "Habitação no Porto", "loader": LOADERS["porto_housing"], "temporal": True},
+    "2": {"name": "Ruído urbano no Porto", "loader": LOADERS["porto_noise"], "temporal": True},
     "3": {"name": "Synthetic heteroscedastic", "loader": LOADERS["synthetic"], "temporal": False},
 }
 SEED = 0
