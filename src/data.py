@@ -6,6 +6,9 @@ from zipfile import ZipFile
 from scipy.stats import norm
 from sklearn.datasets import fetch_california_housing
 
+from porto_housing import load_porto_housing
+from porto_noise import load_porto_noise
+
 BIKE_URL = "https://archive.ics.uci.edu/static/public/275/bike+sharing+dataset.zip"
 
 
@@ -32,12 +35,34 @@ def load_synthetic(n=2000, seed=42):
     return pd.DataFrame({"x": x}), pd.Series(y, name="y"), true_q
 
 
-LOADERS = {"california": load_california, "bike": load_bike_sharing, "synthetic": load_synthetic}
+LOADERS = {
+    "california": load_california,
+    "bike": load_bike_sharing,
+    "porto_housing": load_porto_housing,
+    "porto_noise": load_porto_noise,
+    "synthetic": load_synthetic,
+}
+
+
+def temporal_groups(X):
+    """Keep observations from the same date together in chronological splits."""
+    if not isinstance(X.index, pd.DatetimeIndex):
+        return np.arange(len(X))
+    if not X.index.is_monotonic_increasing or X.index.hasnans:
+        raise ValueError("A temporal dataset must have a sorted, complete date index.")
+    return X.index.normalize().factorize()[0]
 
 
 def split(X, y, temporal=False, seed=42):
-    """70/15/15 train/val/test. Temporal keeps row order (bike data is sorted by time)."""
-    n = len(X)
-    idx = np.arange(n) if temporal else np.random.default_rng(seed).permutation(n)
-    parts = np.split(idx, [int(0.7 * n), int(0.85 * n)])
-    return [(X.iloc[p], y.iloc[p]) for p in parts]
+    """70/15/15 train/val/test by day for temporal datasets, by row otherwise."""
+    if temporal:
+        groups = temporal_groups(X)
+        dates = np.unique(groups)
+        n = len(dates)
+        parts = [np.flatnonzero(np.isin(groups, block))
+                 for block in np.split(dates, [int(0.7 * n), int(0.85 * n)])]
+    else:
+        n = len(X)
+        order = np.random.default_rng(seed).permutation(n)
+        parts = np.split(order, [int(0.7 * n), int(0.85 * n)])
+    return [(X.iloc[part], y.iloc[part]) for part in parts]
