@@ -1,0 +1,11 @@
+numpy
+pandas>=2.0
+openpyxl
+scipy
+scikit-learn>=1.2
+threadpoolctl
+statsmodels
+matplotlib
+lightgbm
+ipython
+jupyter

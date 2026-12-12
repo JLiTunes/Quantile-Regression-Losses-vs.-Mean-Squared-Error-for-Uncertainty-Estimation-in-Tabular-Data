@@ -12,7 +12,8 @@ from metrics import crps_from_quantiles, mean_width, picp, pinball_loss, calibra
 from mse import fit_gaussian_global, fit_gaussian_hetero 
 from quant_reg import TAUS, fit_linear_qr_all
 from dummy import fit_dummy
-from utils import set_seed 
+from utils import set_seed
+from gbm import fit_lgbm_gaussian, fit_lgbm_hetero, fit_lgbm_quantile
 
 # Model registry. Each model is a fit function with one of these signatures:
 #   fit(X_train, y_train, X_test, taus)               -> (n_test, n_taus)
@@ -43,12 +44,29 @@ MODELS = {
         "needs_val": False,
         "n_models": 0,
     },
+    "5": {
+        "name": "LightGBM (squared error + Gaussian)",
+        "fit": fit_lgbm_gaussian,
+        "needs_val": True,
+        "n_models": 1,
+    },
+    "6": {
+        "name": "LightGBM quantile",
+        "fit": fit_lgbm_quantile,
+        "needs_val": False,
+        "n_models": 9,
+    },
+    "7": {
+        "name": "LightGBM (Gaussian heteroscedastic)",
+        "fit": fit_lgbm_hetero,
+        "needs_val": True,
+        "n_models": 2,
+    },
 }
 
-# Bike sharing rows are ordered by time, so it gets a temporal split.
 DATASETS = {
-    "1": {"name": "California Housing", "loader": LOADERS["california"], "temporal": False},
-    "2": {"name": "Bike Sharing", "loader": LOADERS["bike"], "temporal": True},
+    "1": {"name": "Habitação no Porto", "loader": LOADERS["porto_housing"], "temporal": True},
+    "2": {"name": "Ruído urbano no Porto", "loader": LOADERS["porto_noise"], "temporal": True},
     "3": {"name": "Synthetic heteroscedastic", "loader": LOADERS["synthetic"], "temporal": False},
     "4": {"name": "Bike Sharing hourly", "loader": LOADERS["bike_hourly"], "temporal": True},
 }
