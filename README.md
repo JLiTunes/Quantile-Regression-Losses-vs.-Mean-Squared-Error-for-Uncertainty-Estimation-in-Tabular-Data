@@ -1,22 +1,21 @@
 # Regressão quantílica vs. MSE para estimar incerteza em dados tabulares
 
 O projeto compara a perda quantílica com o erro quadrático médio (MSE) na estimativa
-de incerteza, em dados tabulares. Tem duas partes:
+de incerteza, em dados tabulares. O notebook `projeto_quantis_portugal.ipynb` aplica o
+método a dois casos com consequência prática:
 
-- **Projeto original** — notebook [`src/projeto_final_v3.ipynb`](src/projeto_final_v3.ipynb):
-  pergunta do projeto, protocolo experimental e comparação entre modelos lineares e
-  LightGBM nos dados do Porto (ruído urbano e habitação) e no controlo sintético.
-- **Casos de estudo** — branch `casos-estudo-portugal`, notebook
-  `projeto_quantis_portugal.ipynb`: regressão quantílica aplicada a dois problemas com
-  consequência prática:
-  - **Carga elétrica nacional** (E-REDES, 15 minutos, 2023→2026). Prever a carga
-    horária em MW com bandas P10/P90: reserva de capacidade e carga mínima.
-  - **Rendas de habitação na Área Metropolitana do Porto** (INE 0014773 e 0012254).
-    Prever a renda mediana de novos contratos (€/m²) por freguesia e ano.
+- **Carga elétrica nacional** (E-REDES, 15 minutos, 2023→2026). Prever a carga horária
+  em MW com bandas P10/P90 e mostrar três decisões: reserva de capacidade, volume de
+  compra no mercado diário e leitura do risco por quantil.
+- **Rendas de habitação na Área Metropolitana do Porto** (INE 0014773 e 0012254).
+  Prever a renda mediana de novos contratos (€/m²) por freguesia e ano, e usar a banda
+  como triagem.
 
-Os datasets e os modelos originais continuam no projeto e a correr. Os dois casos de
-estudo entram por cima, sem apagar nada, e as funções novas ficam no fim de cada
-módulo, para o merge ser simples.
+O foco do projeto são os dois casos de estudo. Os datasets e os modelos antigos (ruído e
+habitação do Porto, e controlo sintético) continuam a correr pelo `main.py`, com as
+teclas 1 a 3. As funções novas ficam no fim dos módulos de dados e de modelos, e a
+análise dos casos de estudo tem um módulo próprio. O relatório em PDF
+(`projeto_quantis_portugal.pdf`) é gerado do notebook.
 
 ## Dados
 
@@ -47,7 +46,7 @@ Métricas em `src/metrics.py`: pinball loss, CRPS aproximado, cobertura e largur
 intervalo de 80%, interval score de Winkler e contagem de quantis cruzados. A
 calibração por quantil (CQR) também vive ali.
 
-## Utilidade prática no notebook de casos de estudo
+## O que o notebook mostra
 
 O notebook mostra, com contas feitas sobre os resultados reais, para que serve a
 regressão quantílica em cada dataset:
@@ -58,6 +57,13 @@ regressão quantílica em cada dataset:
 - **Seção 4** — o erro convertido em custo: reserva a 10 €/MWh contra energia não
   servida a 300 €/MWh. A ordem dos modelos muda, e há um teste de sensibilidade ao
   preço da falta.
+- **Seção 4 (decisão de compra)** — o custo de faltar é 30 vezes o de sobrar, por isso
+  o volume ótimo é um quantil perto do P97 e não a média. No MSE em árvores, comprar a
+  média custa 26 211 €/h e comprar o P95 custa 6 851 €/h. Com o P95 fixo, os modelos
+  ficam perto: o ganho vem do quantil, não do modelo.
+- **Seção 4 (teste de custo)** — um bootstrap por dias mostra que o MSE em árvores
+  custa 1 121 €/h mais do que o LightGBM quantílico na reserva (IC95% 568 a 1 715), e
+  que a diferença na compra, 250 €/h, não se distingue (IC95% −162 a 642).
 - **Onde está o risco (fim da secção 4)** — o efeito de cada variável por quantil:
   num feriado a carga mínima desce 656 MW e o pico só 318 MW. É a pergunta que nenhum
   modelo de média responde.
@@ -77,23 +83,22 @@ python src/main.py                 # treina os dois casos, os efeitos e guarda a
 python src/main.py energia         # só a carga elétrica
 python src/main.py porto           # só as rendas
 python src/main.py efeitos         # só a tabela de efeitos por quantil
-python src/main.py menu            # menu dos datasets originais
+python src/main.py 2               # um dataset antigo (1 Porto, 2 ruído, 3 sintético)
+python src/main.py menu            # menu dos datasets e modelos antigos
 
-python -m jupyter lab src/projeto_final_v3.ipynb   # projeto original
-python -m jupyter lab projeto_quantis_portugal.ipynb  # casos de estudo
+python -m jupyter lab projeto_quantis_portugal.ipynb
 ```
 
 No JupyterLab escolhe o kernel do `.venv` e usa **Kernel → Restart Kernel and Run
 All Cells**.
 
-O projeto original descarrega o Excel de ruído e o ZIP de habitação para
-`~/.cache/porto-quantile-regression/`. Para executar offline com os arquivos originais,
-coloca nessa pasta o Excel com o nome `noiselevel_2024.xlsx` e o ZIP v165 com o nome
-`porto-housing-v165.zip`. A célula `an.run(N_RUNS)` treina os modelos em três janelas
-por dataset. O ajuste quantílico do ruído é a etapa mais demorada.
-
 Os casos de estudo descarregam cerca de 40 MB da E-REDES e as tabelas do INE na
 primeira execução; ficam em `data/` e não voltam a ser pedidas.
+
+Os datasets antigos descarregam o Excel de ruído e o ZIP de habitação para
+`~/.cache/porto-quantile-regression/`. Para executar offline com os arquivos originais,
+coloca nessa pasta o Excel com o nome `noiselevel_2024.xlsx` e o ZIP v165 com o nome
+`porto-housing-v165.zip`.
 
 Tempos medidos nesta máquina (CPU): linha de base e MSE em menos de 1 s; QR linear
 cerca de 1,5 min; LightGBM quantílico cerca de 1,5 min; CatBoost `MultiQuantile` cerca
@@ -101,8 +106,8 @@ de 30 s; CatBoost por quantil alguns minutos.
 
 ## Estrutura
 
-Os ficheiros dos colegas ficam como estavam e as funções dos casos de estudo são
-acrescidas no fim do mesmo módulo:
+Os módulos de dados e de modelos guardam o código antigo e recebem o código novo no
+fim. O `analise.py` tem só a análise dos casos de estudo:
 
 ```
 src/data.py           datasets originais + descarga e cache (E-REDES, INE), variáveis e corte temporal
@@ -111,8 +116,8 @@ src/mse.py            MSE com sigma global e com sigma(x) (versão original e a 
 src/gbm.py            LightGBM original + LightGBM afinado e CatBoost (MultiQuantile e por quantil)
 src/quant_reg.py      regressão quantílica linear (statsmodels e HiGHS) e os quantis usados (TAUS)
 src/metrics.py        pinball, cobertura, largura, Winkler, CRPS, calibração
-src/main.py           registo dos modelos e datasets originais e dos dois casos de estudo
-src/analise.py        análise original + tabelas e gráficos dos casos de estudo (figuras/)
+src/main.py           registo dos modelos e datasets antigos e dos dois casos de estudo
+src/analise.py        tabelas, gráficos e custos dos casos de estudo (figuras/)
 src/porto_noise.py    descarga e preparação do ruído urbano do Porto
 src/porto_housing.py  descarga e preparação da habitação do Porto
 ```

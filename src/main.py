@@ -1,15 +1,16 @@
 """Registo de modelos e datasets, e a execucao dos casos de estudo.
 
-Este ficheiro junta as duas geracoes do projeto: os datasets e os modelos originais
-(California, Bike Sharing e sintetico) e os dois casos de estudo em Portugal
-(E-REDES e INE), com os modelos usados no relatorio.
+O projeto tem duas partes. Os dois casos de estudo em Portugal (E-REDES e INE) usam os
+modelos do relatorio. Os datasets e modelos antigos (ruido e habitacao do Porto, e
+sintetico) continuam a correr, para comparar com a versao anterior do trabalho.
 
 Uso:
     python main.py            # os dois casos de estudo e os efeitos por quantil
     python main.py energia    # so a carga eletrica
     python main.py porto      # so as rendas
     python main.py efeitos    # so a tabela de efeitos por quantil
-    python main.py california # um dataset original, com os modelos originais
+    python main.py 1          # um dataset antigo (1 Porto, 2 ruido, 3 sintetico)
+    python main.py menu       # menu interativo dos datasets e modelos antigos
 """
 
 from __future__ import annotations
@@ -324,19 +325,20 @@ def efeitos_quantis(salvar=True, max_linhas=6000):
 
 
 def menu_original():
-    """Menu interativo da versao original (California, Bike e sintetico)."""
+    """Menu interativo dos datasets e modelos antigos."""
+    todos = str(len(DATASETS) + 1)
     print("Datasets:")
     for key, dataset in DATASETS.items():
         print(f"{key}. {dataset['name']}")
-    print("4. All datasets")
+    print(f"{todos}. All datasets")
 
-    dataset_choice = input("Choose 1-4: ").strip()
-    if dataset_choice == "4":
+    dataset_choice = input(f"Choose 1-{todos}: ").strip()
+    if dataset_choice == todos:
         dataset_keys = list(DATASETS)
     elif dataset_choice in DATASETS:
         dataset_keys = [dataset_choice]
     else:
-        raise ValueError("Please choose 1, 2, 3, or 4.")
+        raise ValueError(f"Please choose 1 to {todos}.")
 
     print("\nModels:")
     for key, model in MODELS.items():
