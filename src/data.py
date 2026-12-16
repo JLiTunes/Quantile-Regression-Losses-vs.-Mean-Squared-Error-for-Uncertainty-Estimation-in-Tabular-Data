@@ -3,7 +3,7 @@ import pandas as pd
 from io import BytesIO
 from urllib.request import urlopen
 from zipfile import ZipFile
-from scipy.stats import norm
+from scipy.stats import norm, t
 from sklearn.datasets import fetch_california_housing
 
 from porto_housing import load_porto_housing
@@ -33,6 +33,42 @@ def load_synthetic(n=2000, seed=42):
     y = 3 + 2 * x + rng.normal(0, 0.5 + 0.4 * x)
     true_q = lambda x, tau: 3 + 2 * x + (0.5 + 0.4 * x) * norm.ppf(tau)
     return pd.DataFrame({"x": x}), pd.Series(y, name="y"), true_q
+
+
+NOISE_QUANTILE = {
+    "gaussian": lambda tau: norm.ppf(tau),
+    "skewed": lambda tau: -np.log(1 - tau) - 1,
+    "heavy": lambda tau: t.ppf(tau, 3),
+}
+
+
+def load_synthetic_noise(n=2000, noise="gaussian", seed=42):
+    rng = np.random.default_rng(seed)
+    X = rng.uniform(0, 1, size=(n, 5))
+
+    def mean_and_scale(X):
+        m = 3 + 2 * X[:, 0] + np.sin(2 * np.pi * X[:, 1])
+        s = 0.2 + 0.8 * X[:, 0]
+        return m, s
+
+    if noise == "gaussian":
+        eps = rng.normal(size=n)
+    elif noise == "skewed":
+        eps = rng.exponential(size=n) - 1
+    elif noise == "heavy":
+        eps = rng.standard_t(3, size=n)
+    else:
+        raise ValueError(f"unknown noise: {noise}")
+
+    mu, s = mean_and_scale(X)
+    y = mu + s * eps
+
+    def true_q(X, tau):
+        mu, s = mean_and_scale(np.asarray(X))
+        return mu + s * NOISE_QUANTILE[noise](tau)
+
+    columns = [f"x{i}" for i in range(5)]
+    return pd.DataFrame(X, columns=columns), pd.Series(y, name="y"), true_q
 
 
 LOADERS = {
@@ -172,7 +208,7 @@ def carga_horaria(forcar: bool = False) -> pd.DataFrame:
 
     carga = carga.reset_index()
     carga["hora"] = carga["instante"].dt.hour
-    carga["dia_semana"] = carga["instante"].dt.dayofweek
+    carga["dia_semana"] = carga["instante"].dt.day_of_week
     carga["mes"] = carga["instante"].dt.month
 
     # so ficam horas com os 4 registos de 15 minutos completos
@@ -291,11 +327,12 @@ def features_carga(carga: pd.DataFrame) -> pd.DataFrame:
     """Calendario e historico conhecido antes da hora a prever."""
     df = carga.copy().sort_values("instante").reset_index(drop=True)
 
+    df = df.set_index("instante").asfreq("h").reset_index()
     dia = df["instante"].dt.tz_localize(None).dt.normalize()
     conjunto = feriados(dia.dt.year)
     df["fim_de_semana"] = (df["dia_semana"] >= 5).astype(int)
     df["feriado"] = dia.isin(conjunto).astype(int)
-    df["vespera_feriado"] = (dia - pd.Timedelta(days=1)).isin(conjunto).astype(int)
+    df["vespera_feriado"] = (dia + pd.Timedelta(days=1)).isin(conjunto).astype(int)
 
     angulo_hora = 2 * np.pi * df["hora"] / 24
     df["hora_sin"], df["hora_cos"] = np.sin(angulo_hora), np.cos(angulo_hora)

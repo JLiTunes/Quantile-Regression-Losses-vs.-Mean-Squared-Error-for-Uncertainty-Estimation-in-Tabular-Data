@@ -114,3 +114,8 @@ def avaliar(y, Q, taus, nivel=0.8):
         "cruzamentos": crossings(Q),
         "assimetria": asymmetry_index(Q),
     }
+
+
+def calibration(y, predictions):
+    """Empirical fraction at or below each predicted quantile."""
+    return (np.asarray(y)[:, None] <= predictions).mean(axis=0)

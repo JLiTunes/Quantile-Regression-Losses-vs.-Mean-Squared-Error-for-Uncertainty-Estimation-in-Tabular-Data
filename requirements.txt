@@ -4,9 +4,12 @@ openpyxl
 scipy
 scikit-learn>=1.4
 statsmodels
-matplotlib
+matplotlib>=3.7
 lightgbm>=4.3
 catboost
 certifi
 ipython
 jupyter
+torch>=2.2
+quantile-forest>=1.4
+threadpoolctl
