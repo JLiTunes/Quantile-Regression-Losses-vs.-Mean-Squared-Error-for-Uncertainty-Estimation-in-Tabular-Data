@@ -1,10 +1,10 @@
 import numpy as np
-from metrics import pinball_loss, picp, quantile_crossing_rate
+from metrics import pinball, picp, quantile_crossing_rate
 
 def test_pinball():
     y = np.array([0, 1, 2, 3, 4])
     q = np.full(5, 2)
-    assert np.isclose(pinball_loss(y, q, 0.9), 0.6)
+    assert np.isclose(pinball(y, q[:, None], [0.9])[0], 0.6)
 
 def test_picp_infinite_interval():
     y = np.array([0, 1, 2, 3, 4])

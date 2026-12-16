@@ -35,9 +35,3 @@ O Excel de ruído e o ZIP de anúncios ficam em `~/.cache/porto-quantile-regress
 O [protocolo](src/benchmark.py) usa janelas temporais com dias inteiros, até 10 000 exemplos de treino por janela, calibração independente e sementes de 0 a 4. Compara regressão linear, florestas, LightGBM, CatBoost e MLP. A experiência de rendas usa uma única divisão anual e duas famílias. [Análise emparelhada e figuras](src/comparison.py) · [Métricas](src/metrics.py)
 
 O CSV contém uma linha por caso, modelo e janela. PB é a pinball média nos nove quantis. C e W medem cobertura e largura nos níveis indicados. IS é a pontuação de intervalo. O sufixo cal indica a correção da banda exterior. A coluna oracle aplica-se aos controlos simulados. Os tempos dos dois modelos de referência são registados como zero por convenção.
-
-## Experiências complementares
-
-A [demo PyTorch para Colab](demo/porto_neural_quantiles.ipynb) explora NO₂ em três quantis. O notebook principal integra a arquitetura ordenada em nove quantis nos mesmos casos e partições que os restantes modelos. [Guia da demo](demo/README.md)
-
-A interface histórica continua disponível com `python src/main.py menu` e os comandos `energia`, `porto` e `efeitos`. Esses comandos conservam o protocolo exploratório anterior, com uma grelha de 19 quantis.

@@ -3,6 +3,7 @@ from time import perf_counter
 
 import numpy as np
 import pandas as pd
+import statsmodels.api as sm
 import torch
 from catboost import CatBoostRegressor
 from lightgbm import LGBMRegressor
@@ -15,10 +16,11 @@ from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
 from torch import nn
 
-from data import (load_carga, load_porto_housing, load_porto_noise, load_synthetic_noise,
+from data import (load_carga, load_synthetic_noise,
                   painel_habitacao, temporal_groups)
-from metrics import calibration, interval_score, pinball, quantile_crossing_rate
-from quant_reg import fit_linear_qr_all
+from metrics import calibration, interval_score, picp, pinball, quantile_crossing_rate
+from porto_housing import load_porto_housing
+from porto_noise import load_porto_noise
 
 TAUS = np.arange(1, 10) / 10
 SEEDS = range(5)
@@ -38,7 +40,7 @@ def dataset(case):
         keep = X.index.year <= 2025
         return X.loc[keep], y.loc[keep], None
     if case == "Rendas":
-        panel = painel_habitacao(False)
+        panel = painel_habitacao()
         code = panel.geocod
         panel = panel[code.str.startswith("11A") & code.str.len().eq(9)]
         previous = panel[["geocod", "ano", "renda_m2", "venda_m2"]].copy()
@@ -113,6 +115,18 @@ def neural(X, y, Z, seed, quantiles=False):
     return output if quantiles else output[:, 0]
 
 
+def fit_linear_qr_all(X_train, y_train, X_test, taus):
+    features = StandardScaler().fit(X_train)
+    target = StandardScaler().fit(np.asarray(y_train).reshape(-1, 1))
+    y_scaled = target.transform(np.asarray(y_train).reshape(-1, 1)).ravel()
+    X_train = sm.add_constant(features.transform(X_train), has_constant="add")
+    X_test = sm.add_constant(features.transform(X_test), has_constant="add")
+    preds = np.zeros((len(X_test), len(taus)))
+    for i, tau in enumerate(taus):
+        preds[:, i] = sm.QuantReg(y_scaled, X_train).fit(q=tau, max_iter=2000).predict(X_test)
+    return preds * target.scale_[0] + target.mean_[0]
+
+
 def fit(family, X, y, Z, seed, quantiles=False):
     if family == "MLP":
         return neural(X, y, Z, seed, quantiles)
@@ -180,10 +194,10 @@ def score(y, raw, calibration_y, calibration_q):
     for i in range(4):
         lo, hi = q[:, i], q[:, -1-i]
         level = 80 - 20 * i
-        metrics[f"C{level}"] = ((y >= lo) & (y <= hi)).mean()
+        metrics[f"C{level}"] = picp(y, lo, hi)
         metrics[f"W{level}"] = (hi - lo).mean()
     low, high = q[:, 0] - delta, q[:, -1] + delta
-    metrics.update(Ccal=((y >= low) & (y <= high)).mean(), Wcal=(high - low).mean(),
+    metrics.update(Ccal=picp(y, low, high), Wcal=(high - low).mean(),
                    IScal=interval_score(y, low, high))
     return metrics, q
 

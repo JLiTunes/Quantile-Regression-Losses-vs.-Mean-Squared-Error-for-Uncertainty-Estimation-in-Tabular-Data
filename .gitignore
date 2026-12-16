@@ -3,4 +3,5 @@ __pycache__/
 *.pyc
 .env
 data/
-figuras/
+.pytest_cache/
+.ipynb_checkpoints/

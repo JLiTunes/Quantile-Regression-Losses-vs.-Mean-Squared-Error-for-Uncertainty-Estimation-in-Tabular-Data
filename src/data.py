@@ -1,38 +1,13 @@
+import json
+import ssl
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
-from io import BytesIO
-from urllib.request import urlopen
-from zipfile import ZipFile
 from scipy.stats import norm, t
-from sklearn.datasets import fetch_california_housing
-
-from porto_housing import load_porto_housing
-from porto_noise import load_porto_noise
-
-BIKE_URL = "https://archive.ics.uci.edu/static/public/275/bike+sharing+dataset.zip"
-
-
-def load_california():
-    X, y = fetch_california_housing(return_X_y=True, as_frame=True)
-    return X, y, None
-
-
-def load_bike_sharing(freq="daily"):
-    with urlopen(BIKE_URL) as r:
-        zf = ZipFile(BytesIO(r.read()))
-    df = pd.read_csv(zf.open("day.csv" if freq == "daily" else "hour.csv"))
-    y = df["cnt"]
-    # casual + registered = cnt (leakage); instant is just a row counter
-    X = df.drop(columns=["cnt", "casual", "registered", "instant", "dteday"])
-    return X, y, None
-
-
-def load_synthetic(n=2000, seed=42):
-    rng = np.random.default_rng(seed)
-    x = rng.uniform(0, 10, n)
-    y = 3 + 2 * x + rng.normal(0, 0.5 + 0.4 * x)
-    true_q = lambda x, tau: 3 + 2 * x + (0.5 + 0.4 * x) * norm.ppf(tau)
-    return pd.DataFrame({"x": x}), pd.Series(y, name="y"), true_q
 
 
 NOISE_QUANTILE = {
@@ -71,15 +46,6 @@ def load_synthetic_noise(n=2000, noise="gaussian", seed=42):
     return pd.DataFrame(X, columns=columns), pd.Series(y, name="y"), true_q
 
 
-LOADERS = {
-    "california": load_california,
-    "bike": load_bike_sharing,
-    "porto_housing": load_porto_housing,
-    "porto_noise": load_porto_noise,
-    "synthetic": load_synthetic,
-}
-
-
 def temporal_groups(X):
     """Keep observations from the same date together in chronological splits."""
     if not isinstance(X.index, pd.DatetimeIndex):
@@ -88,39 +54,6 @@ def temporal_groups(X):
         raise ValueError("A temporal dataset must have a sorted, complete date index.")
     return X.index.normalize().factorize()[0]
 
-
-def split(X, y, temporal=False, seed=42):
-    """70/15/15 train/val/test by day for temporal datasets, by row otherwise."""
-    if temporal:
-        groups = temporal_groups(X)
-        dates = np.unique(groups)
-        n = len(dates)
-        parts = [np.flatnonzero(np.isin(groups, block))
-                 for block in np.split(dates, [int(0.7 * n), int(0.85 * n)])]
-    else:
-        n = len(X)
-        order = np.random.default_rng(seed).permutation(n)
-        parts = np.split(order, [int(0.7 * n), int(0.85 * n)])
-    return [(X.iloc[part], y.iloc[part]) for part in parts]
-
-
-# --------------------------------------------------------------------------- #
-# Casos de estudo deste trabalho: E-REDES (carga) e INE (rendas no Porto)
-# --------------------------------------------------------------------------- #
-# Fontes:
-# - E-REDES, "Consumo Total Nacional" (15 minutos, por nivel de tensao) - CC BY 4.0.
-# - INE, 0014773 - renda mediana de novos contratos (EUR/m2), anual, por freguesia.
-# - INE, 0012254 - preco mediano de venda (EUR/m2), anual, por freguesia.
-#
-# Cada descarga fica em `data/` na primeira chamada e e reutilizada depois, para o
-# notebook abrir depressa. As descargas precisam de Internet.
-
-import json
-import ssl
-import time
-import urllib.parse
-import urllib.request
-from pathlib import Path
 
 try:  # o certificado do INE nao esta no armazem do Windows
     import certifi
@@ -274,13 +207,11 @@ def vendas_ine(forcar: bool = False) -> pd.DataFrame:
     return df
 
 
-def painel_habitacao(apenas_porto: bool = True) -> pd.DataFrame:
+def painel_habitacao() -> pd.DataFrame:
     """Junta renda e venda por freguesia e ano (a renda so existe desde 2020)."""
     painel = rendas_ine().merge(
         vendas_ine()[["periodo", "geocod", "venda_m2"]], on=["periodo", "geocod"], how="left"
     )
-    if apenas_porto:
-        painel = painel[painel["geocod"].str.startswith("11A13")].dropna(subset=["venda_m2"])
     return painel.rename(columns={"periodo": "ano"}).reset_index(drop=True)
 
 
@@ -350,21 +281,6 @@ def features_carga(carga: pd.DataFrame) -> pd.DataFrame:
     return df.dropna().reset_index(drop=True)
 
 
-COLUNAS_PORTO = ["ano", "ano_rel", "venda_m2", "venda_lag1", "renda_lag1", "geocod"]
-
-
-def features_porto(painel: pd.DataFrame) -> pd.DataFrame:
-    """A renda do ano anterior na mesma freguesia e a variavel mais forte."""
-    df = painel.sort_values(["geocod", "ano"]).copy()
-    df["renda_lag1"] = df.groupby("geocod")["renda_m2"].shift(1)
-    df["venda_lag1"] = df.groupby("geocod")["venda_m2"].shift(1)
-    df["ano_rel"] = df["ano"] - df["ano"].min()
-    return df.dropna(subset=["renda_lag1", "venda_lag1"]).reset_index(drop=True)
-
-
-# --------------------------------------------------------------------------- #
-# loaders e corte temporal dos dois casos de estudo
-# --------------------------------------------------------------------------- #
 def load_carga():
     """Carga horaria nacional: X (variaveis), y (MW) e meta (instante)."""
     df = features_carga(carga_horaria())
@@ -372,41 +288,3 @@ def load_carga():
     y = df["mw"].astype(float).reset_index(drop=True)
     meta = df[["instante", "mw"]].reset_index(drop=True)
     return X, y, meta
-
-
-def load_rendas():
-    """Rendas no Porto: X (variaveis), y (EUR/m2) e meta (freguesia e ano)."""
-    df = features_porto(painel_habitacao(apenas_porto=True))
-    X = df[COLUNAS_PORTO].reset_index(drop=True)
-    y = df["renda_m2"].astype(float).reset_index(drop=True)
-    meta = df[["geocod", "geo", "ano", "renda_m2", "venda_m2"]].reset_index(drop=True)
-    return X, y, meta
-
-
-# os dois casos de estudo entram no mesmo registo dos datasets originais
-LOADERS.update({"carga": load_carga, "rendas": load_rendas})
-
-
-def split_temporal(X, y, meta=None, seed=42):
-    """Divide em treino (85%), calibracao (15%) e teste, nunca ao acaso no tempo.
-
-    O teste sao as ultimas 25% das linhas, ou o ultimo ano quando `meta` tem a
-    coluna `ano`. A calibracao sai do fim do treino.
-    """
-    n = len(X)
-    teste = np.zeros(n, dtype=bool)
-
-    if meta is not None and "ano" in meta:
-        teste = (meta["ano"] == meta["ano"].max()).to_numpy()
-    else:
-        corte = int(0.75 * n)
-        teste[np.arange(n)[corte:]] = True
-
-    resto = np.flatnonzero(~teste)
-    corte = int(0.85 * len(resto))
-    treino = np.zeros(n, dtype=bool)
-    treino[resto[:corte]] = True
-    calibracao = np.zeros(n, dtype=bool)
-    calibracao[resto[corte:]] = True
-
-    return [(X[treino], y[treino]), (X[calibracao], y[calibracao]), (X[teste], y[teste])]
