@@ -7,54 +7,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import norm, t
-
-
-NOISE_QUANTILE = {
-    "gaussian": lambda tau: norm.ppf(tau),
-    "skewed": lambda tau: -np.log(1 - tau) - 1,
-    "heavy": lambda tau: t.ppf(tau, 3),
-}
-
-
-def load_synthetic_noise(n=2000, noise="gaussian", seed=42):
-    rng = np.random.default_rng(seed)
-    X = rng.uniform(0, 1, size=(n, 5))
-
-    def mean_and_scale(X):
-        m = 3 + 2 * X[:, 0] + np.sin(2 * np.pi * X[:, 1])
-        s = 0.2 + 0.8 * X[:, 0]
-        return m, s
-
-    if noise == "gaussian":
-        eps = rng.normal(size=n)
-    elif noise == "skewed":
-        eps = rng.exponential(size=n) - 1
-    elif noise == "heavy":
-        eps = rng.standard_t(3, size=n)
-    else:
-        raise ValueError(f"unknown noise: {noise}")
-
-    mu, s = mean_and_scale(X)
-    y = mu + s * eps
-
-    def true_q(X, tau):
-        mu, s = mean_and_scale(np.asarray(X))
-        return mu + s * NOISE_QUANTILE[noise](tau)
-
-    columns = [f"x{i}" for i in range(5)]
-    return pd.DataFrame(X, columns=columns), pd.Series(y, name="y"), true_q
-
-
-def temporal_groups(X):
-    """Keep observations from the same date together in chronological splits."""
-    if not isinstance(X.index, pd.DatetimeIndex):
-        return np.arange(len(X))
-    if not X.index.is_monotonic_increasing or X.index.hasnans:
-        raise ValueError("A temporal dataset must have a sorted, complete date index.")
-    return X.index.normalize().factorize()[0]
-
-
 try:  # o certificado do INE nao esta no armazem do Windows
     import certifi
 
@@ -64,7 +16,7 @@ except ImportError:  # pragma: no cover
 
 RAIZ = Path(__file__).resolve().parent.parent
 PASTA = RAIZ / "data"
-PASTA.mkdir(exist_ok=True)
+INPUTS = RAIZ / "inputs"
 
 EREDES = "https://e-redes.opendatasoft.com/api/explore/v2.1/catalog/datasets"
 INE = "https://www.ine.pt/ine/json_indicador/pindica.jsp"
@@ -94,6 +46,7 @@ def _json(url: str, timeout: int = 180):
 def _descarregar(url: str, destino: Path, timeout: int = 600) -> Path:
     if destino.exists() and destino.stat().st_size > 0:
         return destino
+    PASTA.mkdir(exist_ok=True)
     print(f"a descarregar {url.split('/')[-2]} -> {destino.name}")
     temporario = destino.with_suffix(destino.suffix + ".part")
     with _abrir(url, timeout) as resposta, open(temporario, "wb") as ficheiro:
@@ -189,6 +142,7 @@ def rendas_ine(forcar: bool = False) -> pd.DataFrame:
     if destino.exists() and not forcar:
         return pd.read_csv(destino, dtype={"geocod": str})
 
+    PASTA.mkdir(exist_ok=True)
     df = _ine_indicador("0014773", [f"S7A{ano}" for ano in ANOS_INE if ano >= 2020])
     df = df.rename(columns={"valor": "renda_m2"})
     df.to_csv(destino, index=False)
@@ -201,23 +155,13 @@ def vendas_ine(forcar: bool = False) -> pd.DataFrame:
     if destino.exists() and not forcar:
         return pd.read_csv(destino, dtype={"geocod": str})
 
+    PASTA.mkdir(exist_ok=True)
     df = _ine_indicador("0012254", [f"S7A{ano}" for ano in ANOS_INE], tipologia="T")
     df = df.drop_duplicates(subset=["periodo", "geocod"]).rename(columns={"valor": "venda_m2"})
     df.to_csv(destino, index=False)
     return df
 
 
-def painel_habitacao() -> pd.DataFrame:
-    """Junta renda e venda por freguesia e ano (a renda so existe desde 2020)."""
-    painel = rendas_ine().merge(
-        vendas_ine()[["periodo", "geocod", "venda_m2"]], on=["periodo", "geocod"], how="left"
-    )
-    return painel.rename(columns={"periodo": "ano"}).reset_index(drop=True)
-
-
-# --------------------------------------------------------------------------- #
-# variaveis explicativas
-# --------------------------------------------------------------------------- #
 FIXOS = [(1, 1), (4, 25), (5, 1), (6, 10), (8, 15), (10, 5), (11, 1), (12, 1), (12, 8), (12, 25)]
 
 
@@ -281,10 +225,44 @@ def features_carga(carga: pd.DataFrame) -> pd.DataFrame:
     return df.dropna().reset_index(drop=True)
 
 
-def load_carga():
-    """Carga horaria nacional: X (variaveis), y (MW) e meta (instante)."""
-    df = features_carga(carga_horaria())
-    X = df[COLUNAS_CARGA].reset_index(drop=True)
-    y = df["mw"].astype(float).reset_index(drop=True)
-    meta = df[["instante", "mw"]].reset_index(drop=True)
-    return X, y, meta
+def prepare_inputs():
+    """Reconstrói os três recortes compactos a partir dos arquivos originais."""
+    from porto_noise import load_porto_noise
+    INPUTS.mkdir(exist_ok=True)
+    # Os portais podem rever séries antigas. Conservar a edição usada no estudo.
+    carga = carga_horaria()
+    carga = carga[carga.instante.between("2023-01-01", "2026-12-10 23:00")]
+    carga[["instante", "mw", "fracao_bt"]].to_csv(INPUTS / "carga.csv.gz", index=False)
+    painel = rendas_ine().merge(vendas_ine()[["periodo", "geocod", "venda_m2"]],
+                                on=["periodo", "geocod"], validate="one_to_one")
+    painel = painel[painel.geocod.str.startswith("11A13")].dropna()
+    painel.to_csv(INPUTS / "rendas.csv.gz", index=False)
+    X, y, _ = load_porto_noise()
+    X.assign(laeq=y).to_csv(INPUTS / "ruido.csv.gz")
+
+
+def dataset(case):
+    """Cada linha tem como índice a hora ou o ano do alvo."""
+    if case == "Carga":
+        df = pd.read_csv(INPUTS / "carga.csv.gz")
+        t = pd.to_datetime(df.instante, utc=True).dt.tz_convert("Europe/Lisbon")
+        df = features_carga(df.assign(instante=t, hora=t.dt.hour, dia_semana=t.dt.day_of_week,
+                                      mes=t.dt.month)).set_index("instante")
+        return df[COLUNAS_CARGA], df.mw
+    if case == "Rendas":
+        df = pd.read_csv(INPUTS / "rendas.csv.gz").rename(columns={"periodo": "ano"})
+        lag = df[["geocod", "ano", "renda_m2", "venda_m2"]].copy()
+        lag["ano"] += 1
+        panel = df.merge(lag, on=["geocod", "ano"], suffixes=("", "_lag"),
+                         validate="one_to_one").sort_values(["ano", "geocod"])
+        panel.index = pd.to_datetime(panel.ano.astype(str), format="%Y")
+        # Estimativa contemporânea, condicionada ao preço de venda do próprio ano.
+        return panel[["ano", "venda_m2", "venda_m2_lag", "renda_m2_lag", "geocod"]], panel.renda_m2
+    if case == "Ruído":
+        df = pd.read_csv(INPUTS / "ruido.csv.gz", index_col="hour", parse_dates=True)
+        return df.drop(columns="laeq"), df.laeq
+    raise ValueError(case)
+
+
+if __name__ == "__main__":
+    prepare_inputs()

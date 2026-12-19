@@ -1,41 +1,41 @@
 import numpy as np
 import pandas as pd
+import pytest
+from sklearn.linear_model import QuantileRegressor
 
-from benchmark import FAMILIES, TAUS, folds, forecasts, score
-from data import load_synthetic_noise
-
-
-def test_temporal_folds_keep_whole_days():
-    dates = pd.date_range("2024-01-01", periods=100, freq="12h").repeat(3)
-    X = pd.DataFrame(index=dates)
-    tests = set()
-    for train, cal, test in folds(X, "Ruído"):
-        days = dates.normalize()
-        assert days[train].max() < days[cal].min() <= days[cal].max() < days[test].min()
-        assert not tests.intersection(days[test])
-        tests.update(days[test])
-        assert len(test) == 30
+from benchmark import calibrate, linear_qr, split
+from data import dataset
+from metrics import TAUS
 
 
-def test_model_contract():
-    X, y, _ = load_synthetic_noise(n=300)
-    fits = dict((name, q) for name, q, _ in forecasts(
-        X.iloc[:250], y.iloc[:250].to_numpy(), X.iloc[250:], 0, FAMILIES + ("CatBoost",)))
-    assert len(fits) == 16
-    for name, q in fits.items():
-        assert q.shape == (50, len(TAUS)) and np.isfinite(q).all(), name
-        if name != "Dummy" and not name.endswith(" QR"):
-            np.testing.assert_allclose(q + q[:, ::-1], 2 * np.tile(q[:, 4:5], (1, 9)), atol=1e-6)
-    assert (np.diff(fits["MLP QR"], axis=1) >= 0).all()
+@pytest.mark.parametrize("case", ["Carga", "Rendas", "Ruído"])
+def test_split_keeps_timestamps_together(case):
+    X, y = dataset(case)
+    a, b = split(X.index, case)
+    assert X.index.equals(y.index)
+    assert X.index[a - 1] < X.index[a] < X.index[b] and X.index[b - 1] < X.index[b]
+    assert not X.isna().any().any() and np.isfinite(y).all()
+    if case == "Rendas":
+        assert set(X.index[a:b].year) == {2024}
+        assert set(X.index[b:].year) == {2025}
 
 
-def test_calibration_and_crossings():
-    raw = np.tile(np.arange(9)[::-1], (10, 1))
-    result, ordered = score(np.full(10, 10), raw, np.full(10, 11), raw)
-    assert result["crossing"] == 1
-    assert (np.diff(ordered, axis=1) >= 0).all()
-    assert result["C80"] == 0 and result["Ccal"] == 1
-    assert result["Wcal"] == 14
+def test_dual_solution_matches_primal():
+    rng = np.random.default_rng(42)
+    X = rng.normal(size=(141, 3))
+    y = X[:, 0] + rng.normal(size=len(X))
+    levels = [.1, .5, .9]
+    beta = linear_qr(X, y, levels)
+    for i, t in enumerate(levels):
+        model = QuantileRegressor(quantile=t, alpha=0, solver="highs").fit(X, y)
+        np.testing.assert_allclose(beta[0, i] + X @ beta[1:, i], model.predict(X), atol=1e-6)
+
+
+def test_calibration_only_uses_past_errors():
+    q = np.tile(TAUS, (8, 1))
+    q[5:] += 10
+    expected = np.tile(10 + np.quantile(np.arange(5), TAUS), (3, 1))
+    np.testing.assert_allclose(calibrate(q, np.arange(5)), expected)
 
 
 def test_energy_history_respects_gaps_and_holiday_eve():

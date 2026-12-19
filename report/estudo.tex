@@ -1,211 +1,241 @@
 \documentclass[11pt,a4paper]{article}
-\usepackage[margin=23mm,top=22mm,bottom=23mm]{geometry}
+\usepackage[margin=23mm,top=21mm,bottom=22mm]{geometry}
 \usepackage{amsmath,booktabs,graphicx,xcolor,hyperref}
-\definecolor{ink}{HTML}{182F47}
-\definecolor{accent}{HTML}{006D69}
-\hypersetup{colorlinks=true,urlcolor=accent,pdftitle={Quando vale a pena prever quantis?}}
+\definecolor{ink}{HTML}{183652}
+\definecolor{sea}{HTML}{006F68}
+\definecolor{ice}{HTML}{EAF5F3}
+\hypersetup{colorlinks=true,urlcolor=sea,pdftitle={Regressão quantílica vs. MSE | Quando é que estimar quantis compensa?}}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
-\renewcommand{\arraystretch}{1.12}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.15}
 \pagestyle{plain}
-\newcommand{\chapterhead}[2]{\noindent{\small\sffamily\bfseries\color{accent}APC \quad / \quad #1}\par
-{\color{ink}\sffamily\LARGE\bfseries #2\par}\vspace{2pt}\hrule\vspace{6pt}}
-\newcommand{\sub}[1]{\par\medskip{\large\sffamily\bfseries\color{accent}#1}\par}
+\newcommand{\head}[2]{\clearpage{\small\sffamily\bfseries\color{sea}APRENDIZAGEM COMPUTACIONAL\hfill #1}\par
+\vspace{3pt}{\sffamily\LARGE\bfseries\color{ink}#2\par}\vspace{3pt}{\color{sea}\hrule}\vspace{6pt}}
+\newcommand{\sub}[1]{\par\medskip{\large\sffamily\bfseries\color{sea}#1}\par\nopagebreak}
 \newcommand{\note}[1]{\par{\small\color{ink}#1\par}}
+\newcommand{\callout}[1]{\par\medskip\begingroup\setlength{\fboxsep}{10pt}\colorbox{ice}{\parbox{\dimexpr\linewidth-20pt}{\color{ink}#1}}\endgroup\par}
+\newcommand{\fig}[2]{\par\medskip\includegraphics[width=\linewidth]{generated/#1.pdf}\par\vspace{-3pt}\note{#2}}
+\newcommand{\starttable}[1]{\begin{center}\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}#1@{}}\toprule}
+\newcommand{\stoptable}{\bottomrule\end{tabular*}\end{center}}
+\newcommand{\results}[2]{\starttable{lrrrr}
+Modelo & CRPS (#2) & PICP (\%) & MPIW (#2) & IS (#2) \\ \midrule
+\csname @@input\endcsname{generated/#1.tex}\stoptable}
+\newcommand{\differences}[2]{\starttable{lrrr}
+Contraste (#2) & Diferença & IC 95\% inf. & IC 95\% sup. \\ \midrule
+\csname @@input\endcsname{generated/#1-ic.tex}\stoptable}
 \begin{document}
-\chapterhead{APRENDIZAGEM COMPUTACIONAL \quad 2026/27}{Quando vale a pena prever quantis?}
-{\large Regressão quantílica e erro quadrático médio em dados portugueses}\par
-João Teixeira \quad Jorge Antunes \quad Vitória Soares
+\head{APC \quad 2026/27}{Quando é que estimar quantis compensa?}
+{\large\sffamily Regressão quantílica vs. MSE em três casos portugueses}\par
+João Teixeira \quad Jorge Antunes \quad Vitória Soares \hfill Dezembro de 2026
 
-\sub{O que ganha quem usa um intervalo?}
-Às 14 horas de um domingo, um sensor urbano pode registar um nível sonoro habitual ou um pico. Uma previsão pontual dá um valor central. Um intervalo acrescenta uma afirmação verificável sobre a frequência com que o valor real fica entre dois limites. Investigámos se aprender esses limites diretamente melhora a previsão quando a dispersão ou a assimetria varia com o contexto.
+\sub{Resumo}
+Um operador tem de decidir quanta energia comprar para a próxima hora. Se a carga ultrapassar a compra, cada MWh em falta custa 300~€. Se comprar a mais, cada MWh de excesso custa 10~€. Perante esta assimetria, que valor deve escolher? E quanto ganha se treinar o modelo diretamente para o quantil que orienta a decisão?
 
-No Porto, o LightGBM quantílico reduziu a perda \emph{pinball} média em \textbf{4,3\% no ruído} e \textbf{8,0\% nos anúncios} face ao LightGBM com variância aprendida. Ganhou nas cinco janelas de cada caso. A cobertura inicial ficou aquém dos 80\% pretendidos. Uma correção estimada em dados anteriores ao teste elevou-a a 81,0\% e 79,7\%, respetivamente. Na carga elétrica, a diferença entre as duas versões do LightGBM foi de apenas 0,04\%.
+Comparamos quantis derivados de uma previsão da média por erro quadrático médio (MSE) com quantis aprendidos diretamente por regressão quantílica (QR). Avaliamos oito modelos em três conjuntos de dados portugueses. A carga elétrica permite medir custos de decisão. As rendas e o ruído permitem verificar se as diferenças se repetem com outras escalas, dimensões de amostra e estruturas temporais.
 
-\begin{center}
-\includegraphics[width=.94\linewidth]{pairs.pdf}
-\end{center}
-\note{\textbf{Figura 1.} Cada ponto compara duas versões da mesma família. À esquerda do zero, QR reduz a perda média nos nove quantis. À direita, o modelo gaussiano de variância variável (MSE-X) obtém menor perda. As diferenças são relativas à média das cinco janelas.}
+\callout{\textbf{Na simulação de compra, a escolha da quantidade domina o resultado.}
+Com o LightGBM, comprar a média prevista custa 29\,979~€/h. Escolher o P95 do modelo gaussiano reduz o custo para 7\,397~€/h. Estimar diretamente o P95 reduz a estimativa para 7\,170~€/h. A diferença entre estes dois últimos custos é incerta.}
 
-\sub{Dois objetivos de previsão}
-A média condicional minimiza o erro quadrático. Para um quantil de nível $\tau$, minimizamos a perda de Koenker e Hallock [1], com $u=y-q_\tau(x)$,
+\sub{Três resultados que orientam a escolha}
+\textbf{Carga elétrica.} As duas versões do LightGBM têm um CRPS quase igual. Na reserva de capacidade, a versão quantílica poupa em média 866~€/h face à versão gaussiana. A reserva depende da margem prevista e da gravidade das falhas acima do P90.
+
+\textbf{Rendas.} A QR linear apresenta o menor CRPS. O seu intervalo central de 80\% inclui 35 das 53 observações de 2025. As 18 falhas ocorrem abaixo do limite inferior, sinal de que as estimativas tendem a ficar demasiado altas.
+
+\textbf{Ruído urbano.} Nos 11 sensores do Porto, a QR reduz o CRPS do LightGBM em 3,1\%. Com uma média linear e uma escala adaptativa, a comparação muda de sentido. A QR linear aumenta o CRPS em 1,3\%.
+
+\sub{Perguntas do estudo}
+Investigamos separadamente o efeito de escolher um quantil para decidir, o de aprender esse quantil diretamente e o de trocar de família de modelos. Verificamos ainda como a calibração altera a cobertura e se a distribuição do erro varia com a hora e o calendário. Todos os resultados seguintes foram recalculados com o protocolo da secção 2.
+
+\head{01 \quad FUNDAMENTOS}{Da previsão à decisão}
+\sub{O que aprende cada modelo?}
+Para um conjunto de características $x$, o valor que minimiza o erro quadrático esperado é a média condicional $\mu(x)$. Uma previsão de 7\,200~MW para a próxima hora diz pouco sobre a probabilidade de ultrapassar esse valor. Essa probabilidade depende da distribuição condicional da carga.
+
+A primeira abordagem constrói uma distribuição gaussiana em torno da média estimada. Para cada nível $\tau$, calcula
 \[
- L_\tau(u)=\max\{\tau u,(\tau-1)u\},\qquad
- \mathrm{PB}=\frac{1}{9n}\sum_{i=1}^n\sum_{j=1}^9 L_{j/10}(y_i-\widehat q_{j/10}(x_i)).
+  \widehat q_\tau(x)=\widehat\mu(x)+\Phi^{-1}(\tau)\widehat\sigma(x).
 \]
-Uma subestimação em P90 custa nove vezes mais do que uma sobrestimação da mesma dimensão. A PB resume a qualidade dos nove quantis avaliados. O RMSE mede o erro da previsão central. Estes objetivos podem escolher modelos diferentes, como se observa no ruído.
-\newpage
-\chapterhead{01 \quad MÉTODO}{A mesma informação para cada modelo}
-\sub{Dados e unidades de observação}
-\begin{center}\small
-\begin{tabular}{@{}lrrll@{}}\toprule
-Caso & Linhas & Teste & Unidade & Período de teste\\\midrule
-Ruído do Porto & 83\,182 & 38\,467 & sensor-hora, dB & jul.--dez. 2024\\
-Anúncios do Porto & 2\,879 & 1\,548 & anúncio, euros & out. 2025--dez. 2026\\
-Carga nacional & 24\,926 & 12\,403 & hora, MW & jul. 2024--dez. 2025\\
-Rendas da AMP & 297 & 59 & freguesia-ano, euros/m$^2$ & 2025\\\bottomrule
-\end{tabular}
-\end{center}
-\textbf{Ruído.} A rede da Porto Digital tem 11 sensores no arquivo de 2024. Calculámos o nível equivalente de cada hora como $10\log_{10}(\sum_i 10^{L_i/10}/n)$, exigindo pelo menos dez intervalos de cinco minutos. O modelo usa o sensor, a hora, o tipo de dia, interações e as duas horas anteriores consecutivas. Cada previsão usa apenas leituras passadas. O teste cobre locais já conhecidos.
+A função $\Phi^{-1}$ representa o quantil da normal padrão. Com um desvio global, a largura do intervalo permanece constante. Com $\sigma(x)$, a largura varia com o contexto. Antes da calibração, ambas as versões produzem intervalos simétricos em torno da média.
 
-\textbf{Habitação.} A amostra do concelho inclui apartamentos e moradias com data, preço positivo, área habitável entre 10 e 1\,500 m$^2$ e atributos essenciais. Usámos o logaritmo da área, quartos, casas de banho, estacionamento, elevador, tipo, freguesia e certificado energético. Retivemos a primeira publicação quando só a data mudava. O preço pedido pode incluir anúncios atípicos e regimes diferentes. Falta um identificador estável para eliminar todas as republicações.
-
-\textbf{Carga e rendas.} Somámos quatro leituras de energia por hora da E-REDES e dividimos por mil para obter MW médios. Usámos calendário, valores de há 24, 48 e 168 horas e resumos móveis anteriores. A simulação pressupõe acesso imediato às leituras passadas. Para as rendas, cruzámos os indicadores anuais do INE por freguesia da Área Metropolitana do Porto (AMP). Só entram o ano e as medianas de renda e venda do ano anterior, assumidas disponíveis. Excluímos agregados municipais.
-
-\sub{Validação temporal e controlo}
-Nos três primeiros casos, cinco blocos consecutivos de teste ocupam cada um cerca de 10\% dos dias observados. Reservámos para calibração os últimos 18\% dos dias anteriores a cada bloco. Do restante, selecionámos sem reposição até 10\,000 linhas, comuns a todos os modelos, para limitar o custo. O histórico elegível cresce a cada janela. Todas as observações de um dia ficam no mesmo conjunto.
-
-Cada janela usa uma semente distinta de 0 a 4. A variação combina período e aleatoriedade do ajuste. Nas rendas, os 179 exemplos de 2021--23 treinam os modelos, os 59 de 2024 calibram e os 59 de 2025 testam. Esta amostra motiva uma análise exploratória limitada às famílias linear e florestal. Os controlos simulados usam cinco divisões aleatórias de 70/15/15 sobre a mesma amostra de cada cenário.
-\newpage
-\chapterhead{02 \quad MODELOS}{Como se constroem as bandas de previsão}
-\sub{Três versões dentro de cada família}
-O modelo MSE estima $\widehat\mu(x)$. Para obter os mesmos nove quantis que QR, a base gaussiana calcula
+A segunda abordagem estima cada quantil diretamente. A regressão quantílica minimiza a perda \emph{pinball} (Koenker, 2005). Para o resíduo $r=y-\widehat q_\tau(x)$,
 \[
- \widehat q_\tau(x)=\widehat\mu(x)+\Phi^{-1}(\tau)\widehat\sigma(x),
- \qquad r_i=y_i-\widehat\mu(x_i).
+  \rho_\tau(r)=\max\{\tau r,(\tau-1)r\}.
 \]
-Em \textbf{MSE}, $\widehat\sigma=\sqrt{\sum_i r_i^2/n}$ é comum a todos. Em \textbf{MSE-X}, um segundo modelo da mesma família estima $r_i^2$ com as mesmas entradas. Aplicamos a raiz quadrada após limitar a variância inferiormente a $10^{-8}$. Conforme a proposta, ambos usam resíduos de treino. Um modelo muito flexível pode subestimar a incerteza por já ter visto esses exemplos.
+No P90, subestimar em 100~MW recebe uma penalização de 90 e sobrestimar na mesma quantidade recebe 10. No P50, a penalização é metade do erro absoluto e a solução é uma mediana condicional. Um conjunto de quantis pode representar intervalos assimétricos.
 
-Em \textbf{QR}, a regressão linear e o LightGBM ajustam uma função por nível. A floresta quantílica [2] estima a distribuição a partir das respostas nas folhas, partilhando as árvores entre quantis. CatBoost ajusta uma perda MultiQuantile conjunta. A rede neuronal aprende nove saídas ordenadas. A floresta muda o estimador da distribuição e a rede muda também a camada de saída, pelo que a comparação inclui esses efeitos.
-
-\begin{center}\small
-\begin{tabular}{@{}lp{9.4cm}r@{}}\toprule
-Família & Configuração comum & Ajustes QR\\\midrule
-Linear & Mínimos quadrados ou QuantReg normalizado no treino & 9\\
-Floresta & 80 árvores, mínimo de oito exemplos por folha & 1\\
-LightGBM & 150 árvores, taxa de aprendizagem 0,05 & 9\\
-CatBoost & 150 iterações, profundidade 6, taxa 0,06 & 1\\
-MLP & Duas camadas de 64 neurónios, SiLU, AdamW & 1\\\bottomrule
-\end{tabular}
-\end{center}
-
-\sub{Avaliar um intervalo sem premiar larguras excessivas}
-Contámos as linhas com pelo menos uma inversão entre quantis adjacentes antes de ordenar cada previsão. Usámos as previsões ordenadas nas métricas. Para $[l,h]=[P10,P90]$, medimos cobertura, largura e a pontuação de intervalo
+\sub{Quanto comprar para a próxima hora?}
+Se $a$ for a energia comprada e $y$ a energia consumida durante uma hora, escrevemos $(z)_+=\max(z,0)$. O custo do desvio é
 \[
- \mathrm{IS}=(h-l)+10(l-y)_++10(y-h)_+,\qquad (a)_+=\max(a,0).
+  C(y,a)=c_f(y-a)_+ + c_s(a-y)_+.
 \]
-Uma IS menor indica melhor compromisso entre largura e falhas. Também medimos MAE e RMSE de P50, coberturas de 20, 40 e 60\% e o erro absoluto médio de calibração dos nove quantis.
-
-\sub{Calibração fora do treino}
-Para cada método, calculámos $s_i=\max(l_i-y_i,y_i-h_i)$ nos $m$ exemplos de calibração. Usámos a estatística de ordem $\lceil0{,}8(m+1)\rceil$, truncada a zero, para alargar ambos os limites [3]. Esta variante apenas expande a banda exterior. A dependência temporal impede assumir a garantia habitual de permutabilidade. Medimos a cobertura efetiva no futuro.
-\newpage
-\chapterhead{03 \quad PORTO}{A incerteza muda ao longo do dia}
-Para o ruído, a regressão quantílica reduziu a PB nas cinco famílias. O LightGBM QR obteve a melhor média, 0,525 dB, seguido pela MLP QR, 0,527 dB. A diferença é pequena face aos desvios entre janelas, 0,039 e 0,042 dB. A persistência usa a última hora e os quantis das diferenças no treino. O modelo constante usa os quantis do alvo no treino.
-
-\begin{center}\small
-\begin{tabular}{@{}lrrrrrrr@{}}\toprule
-Modelo & PB & RMSE & Cob. & Larg. & Cob. cal. & Larg. cal. & IS cal.\\\midrule
-Constante & 1,448 & 4,971 & 79,0 & 11,56 & 80,1 & 11,92 & 17,88\\
-Persistência & 0,775 & 2,749 & 80,5 & 6,15 & 80,8 & 6,21 & 10,18\\
-LightGBM MSE & 0,562 & 2,046 & 85,4 & 4,75 & 85,8 & 4,82 & 7,42\\
-LightGBM MSE-X & 0,549 & 2,046 & 82,3 & 4,33 & 83,0 & 4,41 & 7,05\\
-LightGBM QR & \textbf{0,525} & 2,075 & 76,6 & 3,82 & 81,0 & 4,16 & 6,77\\
-MLP MSE-X & 0,552 & \textbf{2,023} & 79,9 & 4,38 & 81,3 & 4,52 & 7,00\\
-MLP QR & 0,527 & 2,048 & 74,9 & 3,69 & 80,8 & 4,11 & \textbf{6,75}\\\bottomrule
-\end{tabular}
-\end{center}
-\note{\textbf{Tabela 1.} Médias de cinco janelas. Coberturas em percentagem. As restantes métricas estão em dB. As colunas «cal.» usam a banda alargada com o bloco anterior ao teste.}
-\begin{center}
-\includegraphics[width=.96\linewidth]{hours.pdf}
-\end{center}
-\note{\textbf{Figura 2.} Previsões de teste agrupadas por hora e tipo de dia, antes da calibração. A linha horizontal assinala a cobertura pretendida. Os painéis partilham a escala em cada linha.}
-
-\sub{O que se passa às 04h e às 14h?}
-Ao fim de semana, a largura do LightGBM QR sobe de 2,96 para 4,05 dB, mas a cobertura desce de 76,9\% para 66,2\%. De segunda a sexta a largura sobe de 3,46 para 4,18 dB e a cobertura fica perto de 77\%. A largura adaptativa acompanha parte da mudança. A média global esconde falhas locais, especialmente à tarde ao fim de semana. Estas diferenças descrevem previsões nos sensores observados e não permitem atribuir uma causa ao ruído.
-\newpage
-\chapterhead{04 \quad APLICAÇÕES}{Preços, rendas e decisões de energia}
-\sub{Um preço pedido continua a ter uma margem ampla}
-Nos anúncios, CatBoost QR obteve a menor PB, cerca de 48,9 mil euros. A MLP QR ficou próxima e teve o menor RMSE. A floresta oferece um contraponto à preferência por QR. A sua versão MSE-X reduziu a PB face à floresta quantílica em todas as janelas. A escala dos erros e a amplitude das bandas justificam cautela ao avaliar um imóvel individual.
-
-\begin{center}\small
-\begin{tabular}{@{}lrrrrrr@{}}\toprule
-Anúncios & PB & RMSE & Cob. & Cob. cal. & Larg. cal. & IS cal.\\\midrule
-CatBoost MSE-X & 50,4 & 244,4 & 80,6 & 83,0 & 363,7 & 681,1\\
-CatBoost QR & 48,9 & 242,5 & 64,5 & 78,8 & 340,6 & 613,2\\
-MLP MSE-X & 64,4 & 275,8 & 54,5 & 74,9 & 439,1 & 978,9\\
-MLP QR & 49,6 & 237,0 & 64,8 & 82,1 & 317,0 & 702,3\\
-Floresta MSE-X & 55,4 & 260,6 & 71,7 & 82,6 & 443,3 & 720,8\\
-Floresta QR & 58,3 & 289,1 & 71,4 & 80,2 & 439,1 & 721,1\\\bottomrule
-\end{tabular}
-\end{center}
-\note{\textbf{Tabela 2.} Preços e erros em milhares de euros. Coberturas em percentagem. Uma banda de 80\% útil requer atenção conjunta à largura e às falhas.}
-
-\textbf{Rendas.} Nas 59 freguesias de teste, a regressão linear quantílica alcançou a menor PB (0,266 euros/m$^2$), mas cobriu apenas 57,6\% dos casos antes da correção e 67,8\% depois. A floresta quantílica cobriu 78,0\% antes e 86,4\% depois. Uma única transição anual e a disponibilidade seletiva de estatísticas por freguesia limitam a generalização.
-
-\sub{Quando faltar custa nove vezes mais}
-Considere-se uma hora com carga média $y$ e volume escolhido $a$. O custo ilustrativo $9(y-a)_+ + (a-y)_+$ é dez vezes a perda de P90. A decisão ótima para este custo é, portanto, o percentil 90. Os valores seguintes representam unidades de custo por hora, sob disponibilidade imediata das leituras anteriores.
-
-\begin{center}\small
-\begin{tabular}{@{}lrrrr@{}}\toprule
-Carga & PB (MW) & RMSE (MW) & Custo com P50 & Custo com P90\\\midrule
-LightGBM MSE & 74,11 & 280,22 & 919,2 & 485,7\\
-LightGBM MSE-X & 72,77 & 280,22 & 919,2 & 464,3\\
-LightGBM QR & 72,75 & 285,75 & 962,3 & 445,9\\\bottomrule
-\end{tabular}
-\end{center}
-Escolher P90 em vez de P50 reduziu o custo do MSE-X em cerca de 49,5\%. A escolha entre estimadores de P90 teve um efeito menor. A MLP QR obteve a melhor PB global na carga (59,84 MW), com cobertura de 68,8\% antes e 79,4\% depois da calibração. Estes resultados avaliam uma previsão horária retrospetiva. A fonte publica atualizações diárias, pelo que a execução em tempo real exigiria acesso operacional às leituras.
-\newpage
-\chapterhead{05 \quad REDES E ROBUSTEZ}{Quando a assimetria altera a escolha}
-\sub{Uma rede, nove quantis ordenados}
-A rede MSE prevê um escalar. A rede QR prevê a mediana $m$ e oito incrementos positivos, dados por $\mathrm{softplus}(z)=\log(1+e^z)$. Para $k=1,\ldots,4$, construímos
+Para $\tau=\tau^*$, esta expressão equivale a $(c_f+c_s)\rho_\tau(y-a)$, com
 \[
- q_{0,5\pm 0,1k}=m\pm\sum_{j=1}^k\mathrm{softplus}(z_j^\pm).
+  \tau^*=\frac{c_f}{c_f+c_s}.
 \]
-As distâncias dos dois lados podem diferir. Usámos entradas e alvo normalizados no treino, lotes de 256, 35 épocas e AdamW com taxa 0,003. A MLP QR eliminou cruzamentos por construção. No ruído, 41,1\% das linhas do LightGBM QR e 0,4\% das do CatBoost QR apresentaram pelo menos uma inversão antes da ordenação.
+Assim, o quantil de nível $\tau^*$ minimiza o custo esperado (Gneiting, 2011). Com custos unitários iguais, a escolha ótima é a mediana. Se a falta custar nove vezes mais do que a sobra, a escolha passa para o P90.
 
-\sub{Um teste com resposta conhecida}
-Gerámos 3\,000 linhas por cenário, com cinco entradas independentes uniformes em $[0,1]$. Para $Y=3+2X_1+\sin(2\pi X_2)+(0,2+0,8X_1)\varepsilon$, basta substituir $\varepsilon$ pelo seu quantil teórico para obter a resposta exata. Comparamos o erro absoluto médio das nove previsões face a essa referência.
+\callout{\textbf{Duas comparações distintas.} Dentro do modelo MSE, passar da média para um quantil mede o efeito de mudar a regra de compra. Fixando o quantil, comparar a estimativa gaussiana com QR mede o efeito de mudar o método de estimação.}
+\note{Nos cenários deste estudo, os preços são ilustrativos. A energia de uma hora em MWh corresponde numericamente à potência média dessa hora em MW.}
 
-\begin{center}\small
-\begin{tabular}{@{}lrrr@{}}\toprule
-Estimador & Normal padrão & Exponencial centrada & Student $t_3$\\\midrule
-MLP MSE & 0,159 & 0,216 & 0,273\\
-MLP MSE-X & \textbf{0,089} & 0,171 & 0,231\\
-MLP QR & 0,092 & \textbf{0,075} & \textbf{0,117}\\
-Floresta MSE-X & 0,153 & 0,182 & 0,232\\
-Floresta QR & 0,145 & 0,141 & 0,185\\\bottomrule
-\end{tabular}
-\end{center}
-A MLP MSE-X recupera bem os quantis gaussianos. Com ruído exponencial centrado, a MLP QR reduz o erro em cerca de 56\%. As caudas pesadas também favorecem QR nesta experiência. As três distribuições têm variâncias diferentes, pelo que cada comparação é feita dentro da mesma coluna.
+\head{02 \quad DADOS E MÉTODO}{Três casos, um protocolo temporal}
+\starttable{lrrrr}
+Caso & Treino & Calibração & Teste & Total \\ \midrule
+Carga nacional (horas) & 20\,829 & 3\,676 & 8\,169 & 32\,674 \\
+Rendas (geografia e ano) & 157 & 53 & 53 & 263 \\
+Ruído (sensor e hora) & 53\,022 & 9\,359 & 20\,801 & 83\,182 \\
+\stoptable
+\note{Nas séries horárias, reservámos aproximadamente os últimos 25\% para teste e os últimos 15\% do período anterior para calibração. Cada instante pertence a um único bloco. Os modelos usam todos os exemplos do respetivo treino.}
 
-\sub{Quanto varia o ganho?}
-Para a diferença de PB entre LightGBM QR e MSE-X, reamostrámos dias com reposição 2\,000 vezes dentro de cada janela, preservando as observações emparelhadas do dia. Os intervalos percentis de 95\% foram $[-0,0256;\,-0,0219]$ dB no ruído, $[-8\,228;\,-1\,802]$ euros nos anúncios e $[-1,40;\,1,28]$ MW na carga. O último inclui zero. Esta análise condiciona nos modelos ajustados e ignora dependência entre dias sucessivos. O intervalo pode ser demasiado estreito.
+\sub{A \quad Carga elétrica nacional}
+Usámos o consumo total da E-REDES. Cada hora completa reúne quatro registos de 15 minutos. Somámos a energia em kWh e dividimos por 1\,000 para obter a potência média horária em MW. A série utilizável vai de 8 de janeiro de 2023 a 10 de dezembro de 2026. O teste começa em 14 de dezembro de 2025.
 
-\newpage
-\chapterhead{06 \quad SÍNTESE}{Escolher a perda em função do objetivo}
-\sub{O custo de estimar nove quantis}
-\begin{center}\small
-\begin{tabular}{@{}lrrrr@{}}\toprule
-Ruído, tempo médio por janela & MSE (s) & MSE-X (s) & QR (s) & Inversões QR\\\midrule
-Linear & 0,008 & 0,012 & 0,977 & 2,0\%\\
-Floresta & 0,921 & 2,008 & 1,247 & 0,0\%\\
-LightGBM & 0,183 & 0,337 & 1,327 & 41,1\%\\
-CatBoost & 0,167 & 0,318 & 0,824 & 0,4\%\\
-MLP & 0,984 & 1,821 & 1,160 & 0,0\%\\
-\bottomrule\end{tabular}
-\end{center}
-\note{\textbf{Tabela 3.} Tempos de ajuste e previsão em CPU, excluindo preparação e avaliação. MSE-X inclui o tempo da média reutilizada. O custo depende do equipamento e do paralelismo. A última coluna mede a percentagem de linhas com inversões.}
+A previsão usa hora, dia da semana, mês, fim de semana, feriado e véspera, termos cíclicos, carga há 24, 48 e 168 horas, médias das últimas 24 e 168 horas, máximo das últimas 24 horas e fração de baixa tensão há 24 horas. Reconstituímos a grelha horária antes de calcular o histórico. Uma lacuna invalida as janelas que a atravessam.
 
-\sub{Três conclusões para o projeto}
-\textbf{1. Para intervalos de ruído, preferimos QR com calibração.} A MLP QR calibrada teve IS de 6,75 dB e largura de 4,11 dB, com cobertura de 80,8\%. O LightGBM QR calibrado ficou muito próximo. Para minimizar o RMSE no mesmo caso, a MLP MSE teve vantagem. Um modelo pode prever bem o centro e descrever pior as caudas.
+\sub{B \quad Rendas de novos contratos}
+Cruzámos os indicadores do INE de renda e venda medianas por metro quadrado para os códigos geográficos com prefixo \texttt{11A13}. A seleção inclui 54 geografias, entre municípios e freguesias. Usámos o ano, a geografia, a renda e o preço de venda do ano civil anterior e o preço de venda do próprio ano. Treinámos em 2021--2023, calibrámos em 2024 e avaliámos em 2025.
 
-\textbf{2. Nos anúncios, vale a pena medir quanto custa a calibração.} A média de PB do CatBoost QR foi inferior à do CatBoost MSE-X em quatro das cinco janelas. A banda de QR precisou de crescer de 268,7 para 340,6 mil euros. O custo de errar fora dos limites, captado pela IS, continuou inferior depois da expansão.
+Trata-se de uma estimativa contemporânea da mediana local, condicionada à disponibilidade das vendas desse ano. Uma aplicação antecipada exigiria retirar essa variável. A unidade de análise também impede inferir se a renda de um imóvel particular é adequada.
 
-\textbf{3. Uma hipótese gaussiana plausível torna MSE-X competitivo.} No controlo normal, a rede de variância aprendida teve o menor erro face aos quantis reais. Na carga, as versões do LightGBM praticamente empataram em PB. A utilidade de P90 perante custos assimétricos manteve-se nos dois métodos.
+\sub{C \quad Ruído urbano no Porto}
+Para cada sensor municipal em 2024, agrupámos as leituras em intervalos de cinco minutos. Calculámos o nível equivalente horário $L_{Aeq}$ pela média das potências relativas, convertida de novo em dB. Exigimos pelo menos dez dos doze intervalos por hora e duas horas consecutivas de histórico no mesmo sensor.
 
-\sub{Limites e reprodução}
-Os resultados dependem do período, dos hiperparâmetros fixos e da amostragem de treino. A calibração marginal pode ocultar diferenças entre horas e locais. Uma experiência posterior pode usar resíduos fora da amostra para treinar a variância e reservar sensores inteiros para avaliar transferência espacial. O inventário arbóreo municipal é uma possibilidade para esse teste, com apenas onze locais e datas de referência diferentes.
+Usámos esses dois níveis anteriores, o sensor, dois harmónicos da hora e um indicador de fim de semana com interações horárias. O teste abrange 103 dias, de 20 de setembro a 31 de dezembro. Tanto no ruído como na carga, o histórico é atualizado a cada hora com as observações já disponíveis.
 
-O notebook \texttt{projeto\_quantis\_portugal.ipynb} produz os gráficos e \texttt{report/folds.csv}. Os testes verificam partições temporais, dimensões, simetria, calibração e cruzamentos.
+\head{03 \quad AVALIAÇÃO}{Como comparamos os métodos}
+\sub{Oito modelos sobre os mesmos dados}
+O núcleo da análise cruza duas famílias com duas formas de obter quantis. No ramo MSE, um segundo modelo aprende os resíduos quadráticos do treino. A raiz quadrada da variância estimada, limitada inferiormente a $10^{-6}$ antes da raiz, dá a escala local.
 
-\sub{Referências e dados}
-{\small
-[1] Koenker, R. e Hallock, K. (2001). \href{https://doi.org/10.1257/jep.15.4.143}{Quantile Regression}. JEP, 15(4), 143--156.\\
-{}[2] Meinshausen, N. (2006). \href{https://www.jmlr.org/papers/v7/meinshausen06a.html}{Quantile Regression Forests}. JMLR, 7, 983--999.\\
-{}[3] Romano, Y., Patterson, E. e Candès, E. (2019). \href{https://arxiv.org/abs/1905.03222}{Conformalized Quantile Regression}. NeurIPS.\\
-\href{https://dadosabertos.cm-porto.pt/dataset/urban-platform-noise-level}{Porto Digital, LAeq 2024} \quad
-\href{https://www.kaggle.com/datasets/luvathoms/portugal-real-estate-2024}{Gaehtgens, anúncios v165} \quad
-\href{https://e-redes.opendatasoft.com/explore/dataset/consumo-total-nacional/}{E-REDES, consumo nacional}\\
-INE, \href{https://www.ine.pt/xurl/indx/0014773/PT}{rendas 0014773} e \href{https://www.ine.pt/xurl/indx/0012254/PT}{vendas 0012254}. Dados consultados a 16 de dezembro de 2026.
-}
+\starttable{lll}
+Família & Média e escala local & Quantis diretos \\ \midrule
+Linear & Média linear e escala por árvores & QR linear com HiGHS \\
+LightGBM & Dois modelos de árvores & Um modelo por nível \\
+\stoptable
+O LightGBM usa 400 iterações para a média e cada quantil, com até 63 folhas. Para a variância usa 300 iterações e até 31 folhas. A média linear é acompanhada por um modelo de \emph{gradient boosting} para a variância. A comparação mede o efeito de trocar o procedimento completo de estimação, incluindo as hipóteses sobre a distribuição.
+
+Acrescentámos os quantis empíricos do treino, o MSE linear com desvio global e duas variantes CatBoost de profundidade 6. Uma ajusta 19 modelos de 400 iterações. A outra estima os quantis em conjunto com 600 iterações (MultiQuantile).
+
+\sub{Calibração e coerência dos quantis}
+A grelha comum tem 19 níveis, de P05 a P95, em passos de cinco pontos percentuais. Impomos ordem crescente por máximo acumulado. Em cada nível $\tau$, somamos à previsão o quantil $\tau$ dos resíduos $y-\widehat q_\tau$ do bloco de calibração e repomos a ordem. Esta correção pode tornar as bandas gaussianas assimétricas. O teste fica reservado à avaliação. Salvo indicação em contrário, os resultados usam a correção.
+
+\sub{Qualidade global e intervalo central}
+O \emph{Continuous Ranked Probability Score} (CRPS) avalia a distribuição preditiva. Aproximamos a integral por uma soma sobre a grelha comum e apresentamos a média no teste (Gneiting e Raftery, 2007).
+\[
+ \mathrm{CRPS}(F,y)=2\int_0^1\rho_\tau(y-q_\tau)\,d\tau
+ \ \approx\ \frac{2}{19}\sum_{j=1}^{19}\rho_{j/20}(y-\widehat q_{j/20}).
+\]
+A aproximação dá o mesmo peso aos 19 níveis e tem resolução limitada nas caudas. Para o intervalo $[L,U]=[P10,P90]$, a cobertura (PICP) mede a percentagem de observações no intervalo e a largura média (MPIW) mede a média de $U-L$. O \emph{interval score} (IS) de Winkler combina largura e distância ao intervalo.
+\[
+ \mathrm{IS}_{0,2}=(U-L)+10\big[(L-y)_+ +(y-U)_+\big].
+\]
+Quanto menores o CRPS e o IS, melhor. A cobertura deve aproximar-se de 80\%. A preferência por menor largura pressupõe coberturas comparáveis.
+
+\head{04 \quad CARGA ELÉTRICA}{Prever bem a carga e cobrir os extremos}
+\note{Teste de 8\,169 horas. A primeira coluna numérica ordena os modelos pela qualidade global. As restantes descrevem o intervalo central de 80\%.}
+\results{carga}{MW}
+O CatBoost MultiQuantile apresenta o menor CRPS, mas cobre apenas 73,3\% das horas. O CatBoost ajustado separadamente por nível oferece o melhor IS. O seu intervalo é mais largo e as falhas custam menos em distância aos limites. Nenhum modelo calibrado atinge os 80\% na amostra.
+
+\fig{carga}{\textbf{Figura 1.} Carga de 5 a 11 de janeiro de 2026 em Portugal. A banda representa o intervalo central do LightGBM QR. A série observada por vezes sai da banda durante várias horas consecutivas.}
+
+\sub{O que muda ao trocar de modelo?}
+\differences{carga}{MW}
+Cada linha subtrai o CRPS do segundo método ao do primeiro. A troca da média linear pela versão LightGBM com escala local reduz o CRPS em 48,37~MW, cerca de 25,4\%. No LightGBM, a diferença entre abordagens é pequena e o intervalo inclui zero. Entre os lineares, QR tem uma vantagem média de 3,27~MW, com limite inferior próximo de zero.
+
+\note{Os intervalos de confiança (IC) usam 2\,000 reamostragens dos dias de teste com reposição, mantendo as previsões emparelhadas. Calculámos os percentis 2,5 e 97,5 das diferenças médias por observação. O procedimento preserva a dependência dentro do dia.}
+
+\head{05 \quad DECISÕES NA ENERGIA}{Reservar capacidade e comprar energia}
+\sub{O custo de uma reserva até ao P90}
+Reservamos a diferença entre o P90 e a mediana, a 10~€/MWh, e valorizamos cada MWh acima do P90 em 300~€. Trata-se de uma regra fixa de reserva. O custo horário é
+\[
+ C_{\rm res}=10(\widehat q_{0,90}-\widehat q_{0,50})+300(y-\widehat q_{0,90})_+.
+\]
+\starttable{lrrr}
+Modelo & Reserva (MW) & Acima de P90 (\%) & Custo (€/h) \\ \midrule
+\csname @@input\endcsname{generated/reserva.tex}\stoptable
+Quase a mesma fração de horas excede o P90 nas duas versões do LightGBM. A QR reserva cerca de 30~MW adicionais por hora. O custo da margem aumenta, mas a redução da energia em falta mais do que compensa esse aumento.
+\differences{reserva}{€/h}
+Na família linear, a reserva calculada por QR custa mais. O sinal inverte-se relativamente ao CRPS da página anterior. A pontuação global e o custo desta regra dão pesos diferentes aos erros na cauda superior.
+
+\sub{A escolha da quantidade a comprar}
+A sobra custa 10~€/MWh. Para cada preço de falta, usamos o nível mais próximo de $\tau^*$ na grelha. As três alternativas usam LightGBM. A média é a previsão MSE original e os dois quantis são calibrados. O IC refere-se à diferença entre os custos gaussiano e QR.
+\starttable{rrrrrrr}
+Falta (€/MWh) & Nível & Média & Gaussiano & QR & IC inf. & IC sup. \\ \midrule
+\csname @@input\endcsname{generated/compra.tex}\stoptable
+\note{Custos e limites do IC de 95\% em €/h. Para 300~€/MWh, o ótimo teórico é P96,77. O P95 é o limite da grelha.}
+A 300~€/MWh, passar da média para o P95 gaussiano reduz o custo em 75,3\%. Passar depois para o P95 direto poupa mais 227~€/h. Em seis dos sete cenários, o IC da diferença entre métodos inclui zero. O resultado a 1\,000~€/MWh é exploratório.
+
+\head{06 \quad RENDAS}{O que se consegue inferir de 53 observações?}
+\note{Teste de 2025. O alvo é a renda mediana por metro quadrado nos novos contratos de cada geografia. A banda pretende cobrir 80\% das medianas locais.}
+\results{rendas}{€/m²}
+A QR linear tem simultaneamente o menor CRPS e o melhor IS. A sua banda cobre 66,0\% das medianas. O modelo empírico aproxima-se mais dos 80\%, mas o seu intervalo médio é mais de seis vezes tão largo. Ignorar a geografia pode produzir boa cobertura global à custa de pouca informação local.
+
+\fig{rendas}{\textbf{Figura 2.} Teste da QR linear. Cada segmento vertical representa uma geografia. Os pontos estão ordenados pela previsão central, sem usar a renda observada para definir a ordem.}
+
+\sub{Em que sentido falha o modelo?}
+Na QR linear, 35 observações ficam no intervalo, 18 abaixo do P10 e nenhuma acima do P90. A concentração das falhas num só lado ajuda a distinguir um problema de localização de um simples défice de largura. Alargar a banda de forma simétrica poderia aumentar a cobertura e deixar o enviesamento por resolver.
+
+A calibração aumenta a cobertura da QR linear de 35,8\% para 66,0\% e reduz o CRPS de 0,428 para 0,370~€/m². O bloco de calibração contém apenas um ano. Uma das geografias do teste não tem um exemplo utilizável no treino e há municípios e freguesias com sobreposição territorial.
+
+\callout{\textbf{Implicação prática.} A banda ajuda a identificar medianas locais que merecem análise. Uma avaliação de contratos individuais exigiria dados sobre os imóveis e uma nova validação.}
+
+\head{07 \quad RUÍDO URBANO}{A cobertura varia ao longo do dia}
+\note{Teste de 20\,801 observações de sensor e hora no Porto. Os valores do CRPS, da largura e do IS estão expressos em decibéis.}
+\results{ruido}{dB}
+O CatBoost MultiQuantile obtém o menor CRPS e o menor IS. Nos dois modelos LightGBM, a largura média difere em apenas 0,01~dB. A QR reduz o CRPS em 3,1\% e melhora o IS. A cobertura global de ambos fica perto do alvo.
+
+\fig{ruido}{\textbf{Figura 3.} Médias de teste por hora do registo, agregando os sensores disponíveis. A linha tracejada assinala a cobertura pretendida. Os erros de previsão podem variar mesmo quando a cobertura média é próxima de 80\%.}
+
+No LightGBM QR, a cobertura desce a 74,0\% às 6~h e sobe a 86,9\% às 13~h. O P95 deixa cerca de 7,2\% dos registos acima do limite. Um sistema que sinalizasse todas essas excedências produziria mais alertas do que os 5\% esperados.
+
+\sub{A diferença depende da família}
+\differences{ruido}{dB}
+A QR linear tem CRPS superior ao modelo linear com escala adaptativa. Para o LightGBM, a diferença favorece a QR. Trocar a família mantendo a abordagem gaussiana reduz o CRPS em 0,242~dB, cerca de oito vezes a redução obtida ao trocar o método no LightGBM. O bootstrap agrupa todos os sensores do mesmo dia.
+
+\head{08 \quad DISCUSSÃO}{O que a calibração resolve}
+\fig{calibracao}{\textbf{Figura 4.} Cobertura antes e depois do ajuste por quantil. Cada painel usa uma escala própria. A linha vertical marca os 80\%.}
+
+\textbf{Carga.} No LightGBM gaussiano a cobertura sobe de 45,3\% para 75,1\%. No QR, sobe de 58,6\% para 75,5\%. A variância do primeiro modelo é estimada com resíduos do próprio treino, o que pode subestimar a incerteza futura. A correção reduz o défice, mas a cobertura do QR ainda desce a 63,9\% às 14~h.
+
+\textbf{Ruído.} No LightGBM QR, a cobertura passa de 77,3\% para 79,9\%, enquanto o CRPS sobe de 0,937 para 0,955~dB. A correção melhora a frequência de inclusão na banda central e piora a pontuação global. No LightGBM gaussiano, a correção reduz uma cobertura inicial de 84,5\% para 79,5\%.
+
+\sub{As falhas de cobertura ocorrem em sequência?}
+Na carga, aplicámos o teste da razão de verosimilhanças de Kupiec para a frequência de falhas de 20\% e o teste de independência de Christoffersen para as transições entre horas consecutivas. Excluímos transições sobre lacunas. Nos oito modelos calibrados, o maior valor de $p$ entre os 16 testes é $\input{generated/testes.tex}$. A dependência observada limita a interpretação dos valores de $p$ de cobertura sob independência.
+
+Reservámos estes testes para a série de carga. No ruído, sensores diferentes podem partilhar a mesma hora. Nas rendas, o teste é transversal. Tratar essas linhas como uma única sequência horária criaria transições artificiais.
+
+\sub{O calendário afeta toda a distribuição da mesma forma?}
+\starttable{lrrrr}
+Coeficiente da carga (MW) & Média & P10 & P50 & P90 \\ \midrule
+\csname @@input\endcsname{generated/efeitos.tex}\stoptable
+No ajuste linear de treino, o feriado está associado a uma redução de 822~MW no P10 e de 296~MW no P90, mantendo as restantes variáveis fixas. Os valores representam associações condicionais antes da calibração. P10 e P90 descrevem quantis da carga horária, distintos do mínimo e do máximo diários.
+
+\head{09 \quad SÍNTESE}{Quando vale a pena estimar quantis?}
+\sub{Conclusões e limites}
+\textbf{Para decidir, começar pelo custo do erro.} Na compra de energia, os dois métodos conseguem usar um quantil alto. A maior parte da poupança surge ao mudar a quantidade comprada. Na reserva, o desempenho da cauda superior distingue dois modelos com CRPS muito próximo.
+
+\textbf{Para escolher o método, comparar dentro da mesma família.} Na carga e no ruído, a mudança de família teve maior impacto no CRPS do que a mudança entre os procedimentos gaussiano e quantílico. Nas rendas, o modelo linear quantílico foi competitivo apesar da amostra pequena. A dimensão dos dados, por si só, não determina o vencedor.
+
+\textbf{Para utilizar um intervalo, avaliar onde falha.} No ruído, a cobertura global esconde diferenças por hora. Nas rendas, quase toda a informação sobre a direção dos erros perder-se-ia se reportássemos apenas a cobertura. Em ambos os casos é preciso validar a regra operacional antes de lhe atribuir um valor económico.
+
+O estudo usa um único corte por caso. O teste do ruído cobre sobretudo o outono e a carga inclui apenas um ciclo anual incompleto. O bootstrap por dias não preserva dependência entre dias nem reflete a incerteza de voltar a treinar. Os intervalos são descritivos, sem correção para comparações múltiplas. A grelha termina no P95 e os custos são simulados. A comparação também depende da escolha de hiperparâmetros e da estimação de $\sigma(x)$.
+
+\sub{Reprodutibilidade}
+O notebook \texttt{projeto\_quantis\_portugal.ipynb} treina os modelos a partir dos três recortes em \texttt{inputs/}. A execução integral gera as tabelas e as figuras usadas por \texttt{report/estudo.tex}. O \texttt{README.md} identifica as dependências e os comandos de reprodução.
+
+\sub{Dados e referências}
+\small
+\href{https://e-redes.opendatasoft.com/explore/dataset/consumo-total-nacional/}{E-REDES, Consumo Total Nacional} (CC BY 4.0).
+INE, indicadores \href{https://www.ine.pt/xurl/indx/0014773/PT}{0014773} e \href{https://www.ine.pt/xurl/indx/0012254/PT}{0012254} (CC BY 4.0).
+\href{https://dadosabertos.cm-porto.pt/dataset/urban-platform-noise-level}{Porto Digital, níveis de ruído urbano, arquivo de 2024} (CC0). Agregações e seleção geográfica descritas na secção 2.
+
+Christoffersen, P. (1998). Evaluating interval forecasts. \emph{International Economic Review}, 39, 841--862.
+
+Gneiting, T. (2011). Quantiles as optimal point forecasts. \emph{International Journal of Forecasting}, 27, 197--207.
+
+Gneiting, T. e Raftery, A. E. (2007). Strictly proper scoring rules, prediction, and estimation. \emph{Journal of the American Statistical Association}, 102, 359--378.
+
+Koenker, R. (2005). \emph{Quantile Regression}. Cambridge University Press.
+
+Kupiec, P. (1995). Techniques for verifying the accuracy of risk measurement models. \emph{Journal of Derivatives}, 3, 73--84.
+
+Ke, G. et al. (2017). LightGBM. \emph{NeurIPS}, 30. \quad Prokhorenkova, L. et al. (2018). CatBoost. \emph{NeurIPS}, 31.
 \end{document}

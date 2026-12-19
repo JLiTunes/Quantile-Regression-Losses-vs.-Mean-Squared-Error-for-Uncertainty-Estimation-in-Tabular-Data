@@ -1,37 +1,41 @@
-# Quando vale a pena prever quantis?
+# Quando é que estimar quantis compensa?
 
-[Notebook executado](projeto_quantis_portugal.ipynb) · [Relatório em PDF](report/estudo.pdf) · [Fonte LaTeX](report/estudo.tex) · [Resultados por janela](report/folds.csv)
+[Notebook executado](projeto_quantis_portugal.ipynb) · [Relatório](report/estudo.pdf) · [Fonte LaTeX](report/estudo.tex)
 
-O estudo compara nove quantis estimados diretamente com intervalos gaussianos derivados de MSE. O foco é o ruído urbano e o preço pedido em anúncios no Porto. A carga elétrica nacional, as rendas da Área Metropolitana do Porto e três controlos sintéticos mostram em que condições os resultados se repetem.
+Comparamos oito modelos de previsão em três casos portugueses. O notebook mostra os resultados e o relatório explica os métodos, os limites das comparações e as decisões de compra e reserva de energia.
 
-## Reproduzir em CPU
+Usamos o **CRPS aproximado** em 19 quantis de P05 a P95. Para o intervalo P10–P90, medimos cobertura (PICP), largura média (MPIW) e *interval score* (IS). Os valores devem ser comparados dentro de cada caso.
 
-Na raiz do repositório, com Python 3.11 ou superior e acesso à Internet na primeira execução, usa um ambiente virtual.
+## Reproduzir
 
-~~~bash
+Na raiz do repositório, com Python 3.11 ou superior, cria o ambiente e abre o notebook.
+
+```bash
 python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m jupyter lab projeto_quantis_portugal.ipynb
-~~~
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m jupyter lab projeto_quantis_portugal.ipynb
+```
 
-Escolhe o kernel do ambiente e executa **Restart Kernel and Run All Cells**. O notebook treina os modelos e volta a criar as duas figuras e o CSV em `report/`. A execução completa demora alguns minutos. O PDF regista os resultados da execução de 16 de dezembro de 2026. A compilação usa as figuras e as tabelas da versão escrita. Uma nova execução pode exigir a revisão dos valores do texto, sobretudo dos tempos.
+Seleciona o kernel do ambiente e executa todas as células por ordem. O treino em CPU demora alguns minutos. Os três ficheiros em `inputs/` permitem correr a experiência sem descarregar dados.
 
-~~~bash
-python -m pip install pytest
-python -m pytest -q
+Para executar pelo terminal e recompilar o PDF com Tectonic, usa os comandos seguintes. O notebook gera as tabelas e figuras em `report/generated/`. Se alterares os dados ou os modelos, revê também os valores citados no texto do relatório.
+
+```bash
+.venv/bin/python -m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=1200 projeto_quantis_portugal.ipynb
 tectonic report/estudo.tex
-~~~
+```
 
-## Dados e protocolo
+## Dados
 
-- [Porto Digital, ruído de 2024](https://dadosabertos.cm-porto.pt/dataset/urban-platform-noise-level) · CC0. LAeq horário por sensor com duas horas anteriores completas ou quase completas.
-- [Thomas Gaehtgens, anúncios v165](https://www.kaggle.com/datasets/luvathoms/portugal-real-estate-2024) · MIT indicado na ficha. Preço pedido em anúncios datados de apartamentos e moradias do concelho.
-- [E-REDES, consumo nacional](https://e-redes.opendatasoft.com/explore/dataset/consumo-total-nacional/) · CC BY 4.0. Histórico horário até dezembro de 2025.
-- INE, [rendas](https://www.ine.pt/xurl/indx/0014773/PT) e [vendas](https://www.ine.pt/xurl/indx/0012254/PT) · mediana de novos contratos por freguesia com atributos do ano anterior.
+- [E-REDES, consumo total nacional](https://e-redes.opendatasoft.com/explore/dataset/consumo-total-nacional/) · CC BY 4.0. Agregação horária de quatro leituras de 15 minutos, de janeiro de 2023 a dezembro de 2026.
+- INE, [rendas](https://www.ine.pt/xurl/indx/0014773/PT) e [vendas](https://www.ine.pt/xurl/indx/0012254/PT) · CC BY 4.0. Medianas por geografia e ano na Área Metropolitana do Porto. A estimativa de renda usa o preço de venda do próprio ano.
+- [Porto Digital, ruído urbano de 2024](https://dadosabertos.cm-porto.pt/dataset/urban-platform-noise-level) · CC0. Nível sonoro equivalente por hora e sensor, com duas horas consecutivas de histórico.
 
-O Excel de ruído e o ZIP de anúncios ficam em `~/.cache/porto-quantile-regression/`. E-REDES e INE ficam em `data/`. Séries públicas podem sofrer revisões. Os dados brutos não fazem parte do repositório.
+Opcionalmente, `.venv/bin/python src/data.py` substitui os recortes em `inputs/` a partir dos originais em `data/` e `~/.cache/porto-quantile-regression/`, descarregando os que faltarem. As fontes podem rever as séries.
 
-O [protocolo](src/benchmark.py) usa janelas temporais com dias inteiros, até 10 000 exemplos de treino por janela, calibração independente e sementes de 0 a 4. Compara regressão linear, florestas, LightGBM, CatBoost e MLP. A experiência de rendas usa uma única divisão anual e duas famílias. [Análise emparelhada e figuras](src/comparison.py) · [Métricas](src/metrics.py)
+## Testes
 
-O CSV contém uma linha por caso, modelo e janela. PB é a pinball média nos nove quantis. C e W medem cobertura e largura nos níveis indicados. IS é a pontuação de intervalo. O sufixo cal indica a correção da banda exterior. A coluna oracle aplica-se aos controlos simulados. Os tempos dos dois modelos de referência são registados como zero por convenção.
+```bash
+.venv/bin/python -m pip install pytest
+.venv/bin/python -m pytest -q
+```
