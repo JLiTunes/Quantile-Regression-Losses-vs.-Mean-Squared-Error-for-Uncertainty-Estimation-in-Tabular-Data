@@ -19,6 +19,10 @@ GLOBAL, LINEAR, QR = "Linear σ global", "Linear σ(x)", "Linear QR"
 LGB, LQR = "LightGBM σ(x)", "LightGBM QR"
 CAT, MULTI = "CatBoost QR", "CatBoost MultiQuantile"
 
+# resíduos usados para estimar a escala do MSE: "oof" mede-os em blocos de tempo que o modelo da média não viu, "treino" repete o ajuste no próprio treino
+RESIDUALS = "oof"
+FOLDS = 5
+
 
 @dataclass
 class Result:
@@ -57,6 +61,24 @@ def linear_qr(X, y, taus=TAUS):
     return np.column_stack(coefficients)
 
 
+def squared_residuals(fit_predict, X, y, index):
+    """Resíduos quadráticos da média, fora da amostra quando RESIDUALS == "oof".
+    O treino é dividido em blocos consecutivos de instantes inteiros. Para cada
+    bloco, a média é ajustada nos restantes e avaliada nesse bloco. Assim a
+    escala aprende o tamanho dos erros que o modelo comete em dados novos. """
+    
+    if RESIDUALS == "treino":
+        return (y - fit_predict(X, y, X)) ** 2
+    instants = pd.Index(index).unique()
+    blocks = np.array_split(np.arange(len(instants)), min(FOLDS, len(instants)))
+    position = instants.get_indexer(index)
+    out = np.empty(len(y))
+    for block in blocks:
+        held = np.isin(position, block)
+        out[held] = fit_predict(X[~held], y[~held], X[held])
+    return (y - out) ** 2
+
+
 def forecasts(X, y, Z):
     """Produz as previsões de calibração e teste num único ajuste por modelo."""
     pred = {"Empírico": np.tile(np.quantile(y, TAUS), (len(Z), 1))}
@@ -66,7 +88,8 @@ def forecasts(X, y, Z):
         B["geocod"] = B.geocod.astype(A.geocod.dtype)
     x, z = [pd.get_dummies(df, drop_first=True, dtype=float) for df in (A, B)]
     mean = LinearRegression().fit(x, y)
-    residuals = (y - mean.predict(x)) ** 2
+    residuals = squared_residuals(
+        lambda a, b, c: LinearRegression().fit(a, b).predict(c), x, y, X.index)
     mu = mean.predict(z)[:, None]
     normal = norm.ppf(TAUS)
     pred[GLOBAL] = mu + np.sqrt(residuals.mean()) * normal
@@ -80,7 +103,8 @@ def forecasts(X, y, Z):
     params = dict(n_estimators=400, learning_rate=0.05, num_leaves=63, min_child_samples=30,
                   colsample_bytree=0.9, random_state=0, verbosity=-1, n_jobs=4)
     mean = LGBMRegressor(**params).fit(A, y)
-    residuals = (y - mean.predict(A)) ** 2
+    residuals = squared_residuals(
+        lambda a, b, c: LGBMRegressor(**params).fit(a, b).predict(c), A, y, X.index)
     variance = LGBMRegressor(n_estimators=300, learning_rate=0.05, num_leaves=31,
                              random_state=0, verbosity=-1, n_jobs=4).fit(A, residuals)
     pred[LGB] = mean.predict(B)[:, None] + np.sqrt(variance.predict(B).clip(1e-6))[:, None] * normal
