@@ -105,7 +105,7 @@ def table(filename, df, precision):
 
 def export_report(results):
     OUT.mkdir(exist_ok=True)
-    for case, name, digits in [("Carga", "carga", 2), ("Rendas", "rendas", 3), ("Ruído", "ruido", 3)]:
+    for case, name, digits in [("Carga", "carga", 2), ("Rendas", "rendas", 3), ("Ruído", "ruido", 3), ("Urgências", "urgencias", 0)]:
         r = results[case]
         table(name, summary(r), [digits, 1, 2, 2])
         if case != "Rendas":

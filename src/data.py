@@ -225,8 +225,112 @@ def features_carga(carga: pd.DataFrame) -> pd.DataFrame:
     return df.dropna().reset_index(drop=True)
 
 
+# --------------------------------------------------------------------------- #
+# SNS: atendimentos mensais nas urgências hospitalares
+# --------------------------------------------------------------------------- #
+SNS = "https://transparencia.sns.gov.pt/api/explore/v2.1/catalog/datasets"
+
+# Em 2024 os hospitais passaram a pertencer a Unidades Locais de Saúde (ULS).
+# Cada instituição antiga é ligada à ULS que herdou a sua urgência.
+ULS_2024 = {
+    "Centro Hospitalar Universitário de Lisboa Norte, EPE":
+        "Unidade Local de Saúde de Santa Maria, EPE",
+    "Centro Hospitalar Universitário Lisboa Central, EPE":
+        "Unidade Local de Saúde de São José, EPE",
+    "Centro Hospitalar de Lisboa Ocidental, EPE":
+        "Unidade Local de Saúde de Lisboa Ocidental, EPE",
+    "Hospital Professor Doutor Fernando Fonseca, EPE":
+        "Unidade Local de Saúde de Amadora/Sintra, EPE",
+    "Hospital de Loures, PPP":
+        "Unidade Local de Saúde de Loures-Odivelas, EPE",
+    "Hospital de Loures, EPE":
+        "Unidade Local de Saúde de Loures-Odivelas, EPE",
+    "Hospital de Vila Franca de Xira, PPP":
+        "Unidade Local de Saúde do Estuário do Tejo, EPE",
+    "Hospital de Vila Franca de Xira, EPE":
+        "Unidade Local de Saúde do Estuário do Tejo, EPE",
+    "Hospital Garcia de Orta, EPE":
+        "Unidade Local de Saúde de Almada-Seixal, EPE",
+    "Centro Hospitalar Barreiro/Montijo, EPE":
+        "Unidade Local de Saúde do Arco Ribeirinho, EPE",
+    "Centro Hospitalar de Setúbal, EPE":
+        "Unidade Local de Saúde da Arrábida, EPE",
+    "Hospital Distrital de Santarém, EPE":
+        "Unidade Local de Saúde da Lezíria, EPE",
+    "Centro Hospitalar Médio Tejo, EPE":
+        "Unidade Local de Saúde do Médio Tejo, EPE",
+    "Centro Hospitalar do Oeste, EPE":
+        "Unidade Local de Saúde do Oeste, EPE",
+    "Centro Hospitalar de Leiria, EPE":
+        "Unidade Local de Saúde da Região de Leiria, EPE",
+    "Centro Hospitalar e Universitário de Coimbra, EPE":
+        "Unidade Local de Saúde de Coimbra, EPE",
+    "Hospital Distrital da Figueira da Foz, EPE":
+        "Unidade Local de Saúde do Baixo Mondego, EPE",
+    "Centro Hospitalar do Baixo Vouga, EPE":
+        "Unidade Local de Saúde da Região de Aveiro, EPE",
+    "Centro Hospitalar Entre Douro e Vouga, EPE":
+        "Unidade Local de Saúde de Entre Douro e Vouga, EPE",
+    "Centro Hospitalar Tondela-Viseu, EPE":
+        "Unidade Local de Saúde de Dão-Lafões, EPE",
+    "Centro Hospitalar Universitário Cova da Beira, EPE":
+        "Unidade Local de Saúde da Cova da Beira, EPE",
+    "Unidade Local de Saúde de Castelo Branco, EPE":
+        "Unidade Local de Saúde Castelo Branco, EPE",
+    "Unidade Local de Saúde do Norte Alentejano, EPE":
+        "Unidade Local de Saúde do Alto Alentejo, EPE",
+    "Hospital Espírito Santo de Évora, EPE":
+        "Unidade Local de Saúde do Alentejo Central, EPE",
+    "Centro Hospitalar Universitário do Algarve,EPE":
+        "Unidade Local de Saúde do Algarve, EPE",
+    "Centro Hospitalar Universitário de São João, EPE":
+        "Unidade Local de Saúde de São João, EPE",
+    "Centro Hospitalar Universitário do Porto, EPE":
+        "Unidade Local de Saúde de Santo António, EPE",
+    "Centro Hospitalar Universitário de Santo António, EPE":
+        "Unidade Local de Saúde de Santo António, EPE",
+    "Centro Hospitalar Vila Nova de Gaia/Espinho, EPE":
+        "Unidade Local de Saúde de Vila Nova de Gaia/Espinho, EPE",
+    "Centro Hospitalar Póvoa de Varzim/Vila do Conde, EPE":
+        "Unidade Local de Saúde da Póvoa de Varzim/Vila do Conde, EPE",
+    "Centro Hospitalar Tâmega e Sousa, EPE":
+        "Unidade Local de Saúde do Tâmega e Sousa, EPE",
+    "Centro Hospitalar do Médio Ave, EPE":
+        "Unidade Local de Saúde do Médio Ave, EPE",
+    "Centro Hospitalar do Alto Ave, EPE":
+        "Unidade Local de Saúde do Alto Ave, EPE",
+    "Hospital da Senhora da Oliveira, Guimarães, EPE":
+        "Unidade Local de Saúde do Alto Ave, EPE",
+    "Hospital de Braga, PPP":
+        "Unidade Local de Saúde de Braga, EPE",
+    "Hospital de Braga, EPE":
+        "Unidade Local de Saúde de Braga, EPE",
+    "Hospital Santa Maria Maior, EPE":
+        "Unidade Local de Saúde de Barcelos/Esposende, EPE",
+    "Centro Hospitalar Trás-os-Montes e Alto Douro, EPE":
+        "Unidade Local de Saúde de Trás-os-Montes e Alto Douro, EPE",
+}
+
+
+def urgencias_sns(forcar: bool = False) -> pd.DataFrame:
+    """Atendimentos mensais por ULS. O portal publica totais acumulados no ano."""
+    destino = PASTA / "sns_urgencias.csv"
+    if forcar and destino.exists():
+        destino.unlink()
+    url = f"{SNS}/atendimentos-por-tipo-de-urgencia-hospitalar-link/exports/csv?delimiter=%3B"
+    df = pd.read_csv(_descarregar(url, destino), sep=";")
+    df["mes"] = pd.to_datetime(df.tempo)
+    df["uls"] = df.instituicao.replace(ULS_2024)
+    df = (df.groupby(["uls", "mes"], as_index=False).total_urgencias.sum()
+            .sort_values(["uls", "mes"]))
+    ano = df.mes.dt.year
+    anterior = df.groupby(["uls", ano]).total_urgencias.shift().fillna(0)
+    df["atendimentos"] = df.total_urgencias - anterior
+    return df[["mes", "uls", "atendimentos"]].reset_index(drop=True)
+
+
 def prepare_inputs():
-    """Reconstrói os três recortes compactos a partir dos arquivos originais."""
+    """Reconstrói os quatro recortes compactos a partir dos arquivos originais."""
     from porto_noise import load_porto_noise
     INPUTS.mkdir(exist_ok=True)
     # Os portais podem rever séries antigas. Conservar a edição usada no estudo.
@@ -239,6 +343,8 @@ def prepare_inputs():
     painel.to_csv(INPUTS / "rendas.csv.gz", index=False)
     X, y, _ = load_porto_noise()
     X.assign(laeq=y).to_csv(INPUTS / "ruido.csv.gz")
+    urg = urgencias_sns()
+    urg[urg.mes <= "2026-09-01"].to_csv(INPUTS / "urgencias.csv.gz", index=False)
 
 
 def dataset(case):
@@ -261,6 +367,18 @@ def dataset(case):
     if case == "Ruído":
         df = pd.read_csv(INPUTS / "ruido.csv.gz", index_col="hour", parse_dates=True)
         return df.drop(columns="laeq"), df.laeq
+    if case == "Urgências":
+        df = pd.read_csv(INPUTS / "urgencias.csv.gz", parse_dates=["mes"])
+        df = df[df.groupby("uls").mes.transform("size") > 12]
+        lags = [df.assign(mes=df.mes + pd.DateOffset(months=k))
+                  .rename(columns={"atendimentos": f"lag{k}"}) for k in (1, 12)]
+        for lag in lags:
+            df = df.merge(lag, on=["uls", "mes"], validate="one_to_one")
+        df = df.assign(ano=df.mes.dt.year, mes_ano=df.mes.dt.month,
+                       dias=df.mes.dt.days_in_month).sort_values(["mes", "uls"])
+        # previsão um mês à frente, só entram meses já fechados
+        return df.set_index("mes")[["ano", "mes_ano", "dias", "lag1", "lag12", "uls"]], \
+            df.set_index("mes").atendimentos
     raise ValueError(case)
 
 

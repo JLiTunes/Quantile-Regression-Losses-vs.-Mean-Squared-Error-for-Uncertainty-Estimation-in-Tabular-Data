@@ -14,7 +14,7 @@ from threadpoolctl import threadpool_limits
 from data import dataset
 from metrics import TAUS
 
-CASES = ("Carga", "Rendas", "Ruído")
+CASES = ("Carga", "Rendas", "Ruído", "Urgências")
 GLOBAL, LINEAR, QR = "Linear σ global", "Linear σ(x)", "Linear QR"
 LGB, LQR = "LightGBM σ(x)", "LightGBM QR"
 CAT, MULTI = "CatBoost QR", "CatBoost MultiQuantile"
@@ -34,6 +34,8 @@ def split(index, case):
     if not index.is_monotonic_increasing or index.hasnans:
         raise ValueError("É necessário um índice temporal ordenado e válido.")
     if case == "Rendas":
+        return index.year.searchsorted([2024, 2025])
+    if case == "Urgências":
         return index.year.searchsorted([2024, 2025])
     test = index.searchsorted(index[int(0.75 * len(index))])
     cal = index.searchsorted(index[int(0.85 * test)])
@@ -61,9 +63,10 @@ def forecasts(X, y, Z):
     """Produz as previsões de calibração e teste num único ajuste por modelo."""
     pred = {"Empírico": np.tile(np.quantile(y, TAUS), (len(Z), 1))}
     A, B = X.copy(), Z.copy()
-    if "geocod" in A:
-        A["geocod"] = A.geocod.astype("category")
-        B["geocod"] = B.geocod.astype(A.geocod.dtype)
+    for col in ("geocod", "uls"):
+        if col in A:
+            A[col] = A[col].astype("category")
+            B[col] = B[col].astype(A[col].dtype)
     x, z = [pd.get_dummies(df, drop_first=True, dtype=float) for df in (A, B)]
     mean = LinearRegression().fit(x, y)
     residuals = (y - mean.predict(x)) ** 2
@@ -93,7 +96,7 @@ def forecasts(X, y, Z):
         model = CatBoostRegressor(loss_function=loss, iterations=rounds, depth=6,
                                   learning_rate=0.05, random_seed=0, thread_count=4,
                                   verbose=False, allow_writing_files=False)
-        return model.fit(X, y, cat_features=["geocod"] if "geocod" in X else []).predict(Z)
+        return model.fit(X, y, cat_features=[c for c in ("geocod", "uls") if c in X]).predict(Z)
 
     pred[MULTI] = catboost("MultiQuantile:alpha=" + ",".join(map(str, TAUS)), 600)
     pred[CAT] = np.column_stack([catboost(f"Quantile:alpha={t}", 400) for t in TAUS])
