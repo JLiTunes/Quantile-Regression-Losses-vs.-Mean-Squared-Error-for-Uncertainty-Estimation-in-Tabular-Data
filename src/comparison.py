@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from benchmark import LGB, LQR, LINEAR, QR
+from benchmark import LGB, LQR, LINEAR, MULTI, QR
 from metrics import TAUS, P50, P90, bootstrap, crps, purchase, reserve, scores
 
 
@@ -41,3 +41,17 @@ def costs(result):
                      g.mean(), q.mean(), *bootstrap(g - q, result.y.index)])
     return pd.DataFrame(rows, columns=["Falta", "Nível", "Média", "Gauss.", "QR",
                                       "IC inf.", "IC sup."]).set_index("Falta")
+
+
+def staffing(result):
+    """Custo de escalar a urgência para um quantil, com a sobra a valer 1 por atendimento."""
+    y = result.y.to_numpy()
+    rows = []
+    for ratio in (1, 2, 3, 5, 9):
+        j = np.argmin(abs(TAUS - ratio / (ratio + 1)))
+        g, q, m = [purchase(y, result.calibrated[name][:, j], ratio, surplus=1)
+                   for name in (LGB, LQR, MULTI)]
+        rows.append([ratio, f"P{round(100*TAUS[j])}", g.mean(), q.mean(), m.mean(),
+                     *bootstrap(g - q, result.y.index)])
+    return pd.DataFrame(rows, columns=["Falta/sobra", "Nível", "Gauss.", "QR", "Multi",
+                                       "IC inf.", "IC sup."]).set_index("Falta/sobra")

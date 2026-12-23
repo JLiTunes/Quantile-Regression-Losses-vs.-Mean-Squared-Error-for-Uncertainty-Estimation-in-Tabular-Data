@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from benchmark import LGB, LQR, MULTI, QR
-from comparison import capacity, contrasts, costs, summary
+from comparison import capacity, contrasts, costs, staffing, summary
 from metrics import P10, P50, P90, coverage_tests, crps, reserve
 
 OUT = Path(__file__).resolve().parents[1] / "report" / "generated"
@@ -89,6 +89,24 @@ def noise(result):
     save(fig, "ruido")
 
 
+def emergencies(result):
+    cost = staffing(result)
+    fig, ax = plt.subplots(figsize=(9, 2.65), layout="constrained")
+    x = np.arange(len(cost))
+    ax.axhline(0, color=TEAL, lw=1.6, label="LightGBM QR")
+    ax.fill_between(x, 100 * cost["IC inf."] / cost.QR, 100 * cost["IC sup."] / cost.QR,
+                    color=ORANGE, alpha=.15)
+    ax.plot(x, 100 * (cost["Gauss."] / cost.QR - 1), color=ORANGE, lw=1.6, marker=".", ms=6,
+            label="LightGBM σ(x)")
+    ax.plot(x, 100 * (cost.Multi / cost.QR - 1), color=NAVY, lw=1.6, marker=".", ms=6,
+            label="CatBoost Multi")
+    ax.set(xticks=x, xticklabels=[f"{r}:1 ({n})" for r, n in zip(cost.index, cost["Nível"])],
+           xlabel="Custo de faltar face a sobrar (quantil escalado)",
+           ylabel="Custo face à QR (%)")
+    ax.legend(ncol=3, loc="lower left", bbox_to_anchor=(0, 1), frameon=False, fontsize=9)
+    save(fig, "urgencias")
+
+
 def table(filename, df, precision):
     """Gera apenas o corpo. Cabeçalhos e unidades pertencem ao relatório."""
     def format_value(x, n):
@@ -123,3 +141,5 @@ def export_report(results):
     week(load)
     rents(results["Rendas"])
     noise(results["Ruído"])
+    table("escala", staffing(results["Urgências"]), [0, 0, 0, 0, 0, 0])
+    emergencies(results["Urgências"])
