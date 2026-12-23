@@ -8,7 +8,7 @@ from data import dataset
 from metrics import TAUS
 
 
-@pytest.mark.parametrize("case", ["Carga", "Rendas", "Ruído"])
+@pytest.mark.parametrize("case", ["Carga", "Rendas", "Ruído", "Urgências"])
 def test_split_keeps_timestamps_together(case):
     X, y = dataset(case)
     a, b = split(X.index, case)
