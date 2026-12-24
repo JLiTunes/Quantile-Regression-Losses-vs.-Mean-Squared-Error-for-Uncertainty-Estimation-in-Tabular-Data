@@ -4,8 +4,6 @@ __pycache__/
 .env
 data/
 .pytest_cache/
-.ipynb_checkpoints/
-report/generated/
 *.aux
 *.log
 *.out
