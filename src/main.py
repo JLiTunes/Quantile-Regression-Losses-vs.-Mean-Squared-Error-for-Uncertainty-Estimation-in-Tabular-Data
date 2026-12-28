@@ -21,7 +21,7 @@ from metrics import (
     interval_scores, pinball, purchase_cost, reserve_cost,
 )
 from models import (
-    LGB, LINEAR, LQR, MLP, MLPQ, MODEL_ORDER, MULTI, QR, QRF, RF,
+    LGB, LGB_MAE, LINEAR, LQR, MLP, MLPQ, MODEL_ORDER, MULTI, QR, QRF, RF,
     calibrate, fit_all_models,
 )
 
@@ -283,6 +283,14 @@ def report_outputs():
         res_rows.append((model, *vals))
     print(pd.DataFrame(res_rows, columns=["Modelo", "Reserva_MW", "Acima_P90_pct", "EUR_h"])
           .sort_values("EUR_h").to_string(index=False))
+
+    print("\n=== TABELA: SIGMA ROBUSTO (LightGBM, σ(x) ajustado a (y−μ)² ou a |y−μ|) ===")
+    for case, result in results.items():
+        cells = []
+        for model in (LGB, LGB_MAE, LQR):
+            s = interval_scores(result["y"], result["q"][model])
+            cells.append(f"{model}: {s['pinball']:.3f} / {s['winkler']:.2f}")
+        print(f"  {case:9s} | " + " | ".join(cells))
 
     print("\n=== TABELA: COMPRA (Carga, LightGBM) ===")
     print(plot_compra(load).round(1).to_string())

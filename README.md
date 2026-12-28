@@ -52,6 +52,8 @@ py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
+No Windows, se a ativação for bloqueada pela política de execução, use `.\.venv\Scripts\python.exe` em vez de `python` nos comandos seguintes. Para guardar a saída num ficheiro, defina antes `$env:PYTHONUTF8=1`, por exemplo `$env:PYTHONUTF8=1; python src/main.py > resultados.txt`; sem isso, o símbolo σ provoca um `UnicodeEncodeError`.
+
 Com o ambiente ativo, instale as dependências, execute os testes unitários e corra a experiência completa.
 
 ```bash
@@ -62,7 +64,7 @@ python src/main.py
 
 O último comando treina os modelos nos três casos, imprime as tabelas no terminal, guarda as previsões em `data/` e regenera as imagens em [`figuras/`](figuras/). Use `python src/main.py Carga` para treinar só a carga e guardar a sua cache. Depois de criar a cache dos três casos, `python src/main.py --figuras` volta a imprimir as tabelas e a gerar as imagens sem repetir o treino.
 
-A execução principal cobre a comparação de modelos e as decisões de custo. O código desta versão não inclui as análises adicionais do relatório para a dispersão baseada em resíduos absolutos ou para a sensibilidade a hiperparâmetros.
+A execução principal cobre a comparação de modelos e as decisões de custo. A tabela da dispersão baseada em resíduos absolutos (LightGBM com σ(x) ajustado a √(π/2)|y − μ|) também é impressa pelo `main.py`. O código desta versão não inclui a análise de sensibilidade a hiperparâmetros.
 
 [carga]: https://e-redes.opendatasoft.com/explore/dataset/consumo-total-nacional/
 [ruido]: https://dadosabertos.cm-porto.pt/dataset/urban-platform-noise-level

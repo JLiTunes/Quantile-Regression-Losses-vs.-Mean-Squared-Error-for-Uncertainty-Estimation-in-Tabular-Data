@@ -23,6 +23,7 @@ EMP = "Empírico"
 GLOBAL, LINEAR, QR = "MSE linear σ const.", "MSE linear σ(x)", "QR linear"
 RF, QRF = "RF + σ(x)", "QRF"
 LGB, LQR = "LightGBM MSE σ(x)", "LightGBM quantílico"
+LGB_MAE = "LightGBM MAE σ(x)"  # variante robusta, só para a Tabela 11 (fora de MODEL_ORDER)
 CAT, MULTI = "CatBoost quantílico", "CatBoost MultiQuantile"
 MLP, MLPQ = "MLP MSE + σ(x)", "MLP multi-quantil"
 
@@ -202,6 +203,14 @@ def fit_all_models(X_train: pd.DataFrame, y_train: np.ndarray, X_eval: pd.DataFr
         ).fit(A[ok], lgb_res2[ok])
         preds[LGB] = _gaussian_band(lgb_mean.predict(B), lgb_var.predict(B))
         mark(LGB)
+
+        # Variante robusta: σ(x) ajustado a √(π/2)·|y − μ| com perda absoluta (L1).
+        lgb_sigma = LGBMRegressor(
+            n_estimators=300, learning_rate=0.05, num_leaves=31, objective="l1",
+            random_state=0, verbosity=-1, n_jobs=n_jobs,
+        ).fit(A[ok], np.sqrt(np.pi / 2 * lgb_res2[ok]))
+        preds[LGB_MAE] = _gaussian_band(lgb_mean.predict(B), lgb_sigma.predict(B) ** 2)
+        mark(LGB_MAE)
 
         preds[LQR] = np.column_stack([
             LGBMRegressor(**lgb_params, objective="quantile", alpha=float(t)).fit(A, y_train).predict(B)
